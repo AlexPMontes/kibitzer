@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { clampPly, fenAtPly, parsePgn } from "../shared/game.ts";
-import { SAMPLE_PGN } from "../shared/samplePgn.ts";
+import { useEffect } from "react";
+import { fenAtPly, type Game } from "../shared/game.ts";
 import { Board } from "./board/Board.tsx";
 import { MoveList } from "./board/MoveList.tsx";
+import { useAppStore, type ConnectionStatus } from "./store.ts";
 import styles from "./App.module.css";
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -12,11 +12,22 @@ function isTypingTarget(target: EventTarget | null): boolean {
   );
 }
 
-export function App() {
-  const game = useMemo(() => parsePgn(SAMPLE_PGN), []);
-  const [ply, setPly] = useState(0);
+const STATUS_LABEL: Record<ConnectionStatus, string> = {
+  connecting: "connecting to the local server…",
+  open: "connected",
+  closed: "server offline, reconnecting…",
+};
 
-  const goTo = useCallback((target: number) => setPly(clampPly(game, target)), [game]);
+export function App() {
+  const game = useAppStore((state) => state.game);
+  const status = useAppStore((state) => state.status);
+  if (!game) return <p className={styles.loading}>Kibitzer · {STATUS_LABEL[status]}</p>;
+  return <AnalysisView game={game} status={status} />;
+}
+
+function AnalysisView({ game, status }: { game: Game; status: ConnectionStatus }) {
+  const ply = useAppStore((state) => state.board.ply);
+  const goTo = useAppStore((state) => state.navigate);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -32,7 +43,8 @@ export function App() {
       const action = actions[event.key];
       if (!action) return;
       event.preventDefault();
-      setPly((current) => clampPly(game, action(current)));
+      const { board, navigate } = useAppStore.getState();
+      navigate(action(board.ply));
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -72,7 +84,7 @@ export function App() {
       </section>
 
       <section className={styles.chatPanel}>
-        <div className={styles.chatHeader}>Claude Code · not connected yet</div>
+        <div className={styles.chatHeader}>Claude Code · not connected yet · server {STATUS_LABEL[status]}</div>
         <p className={styles.placeholder}>The chat arrives in step 5.</p>
       </section>
     </div>

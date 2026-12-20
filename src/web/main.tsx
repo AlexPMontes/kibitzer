@@ -5,9 +5,12 @@ import "@lichess-org/chessground/assets/chessground.brown.css";
 import "@lichess-org/chessground/assets/chessground.cburnett.css";
 import "./global.css";
 import { App } from "./App.tsx";
+import { connect } from "./store.ts";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
+
+connect();
 
 createRoot(root).render(
   <StrictMode>

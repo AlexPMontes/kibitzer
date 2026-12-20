@@ -1,0 +1,110 @@
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { WebSocketServer, type WebSocket } from "ws";
+import { parsePgn } from "../shared/game.ts";
+import { ClientMessage, type ServerMessage } from "../shared/protocol.ts";
+import { SAMPLE_PGN } from "../shared/samplePgn.ts";
+import { BoardStore } from "./boardStore.ts";
+
+export interface ServerOptions {
+  readonly host: string;
+  /** 0 picks a free port. */
+  readonly port: number;
+  /**
+   * Extra browser origins allowed to open the WebSocket (e.g. the Vite dev server). The server's
+   * own origin is always allowed. Any other website open in the user's browser is rejected.
+   */
+  readonly extraAllowedOrigins?: readonly string[];
+}
+
+export interface RunningServer {
+  readonly port: number;
+  readonly board: BoardStore;
+  close(): Promise<void>;
+}
+
+const MAX_MESSAGE_BYTES = 64 * 1024;
+
+function send(socket: WebSocket, message: ServerMessage): void {
+  if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
+}
+
+export async function startServer(options: ServerOptions): Promise<RunningServer> {
+  const pgn = SAMPLE_PGN;
+  const board = new BoardStore("sample", parsePgn(pgn));
+
+  const http = createServer((req, res) => {
+    if (req.method === "GET" && req.url === "/health") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    res.writeHead(404, { "content-type": "text/plain" });
+    res.end("Not found");
+  });
+
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
+  const clients = new Set<WebSocket>();
+
+  board.subscribe((state, origin) => {
+    for (const client of clients) send(client, { type: "board.state", board: state, origin });
+  });
+
+  wss.on("connection", (socket) => {
+    const clientId = randomUUID();
+    clients.add(socket);
+    socket.on("close", () => clients.delete(socket));
+    socket.on("message", (data) => {
+      let json: unknown;
+      try {
+        json = JSON.parse(String(data));
+      } catch {
+        return;
+      }
+      const parsed = ClientMessage.safeParse(json);
+      if (!parsed.success) {
+        console.warn("ignored invalid client message", parsed.error.issues[0]?.message);
+        return;
+      }
+      const message = parsed.data;
+      switch (message.type) {
+        case "board.navigate":
+          board.navigate(message.ply, { clientId, seq: message.seq });
+          break;
+      }
+    });
+    send(socket, { type: "hello", clientId, game: { id: board.gameId, pgn }, board: board.state });
+  });
+
+  await new Promise<void>((resolve) => http.listen(options.port, options.host, resolve));
+  const { port } = http.address() as AddressInfo;
+
+  const allowedOrigins = new Set([
+    `http://127.0.0.1:${port}`,
+    `http://localhost:${port}`,
+    ...(options.extraAllowedOrigins ?? []),
+  ]);
+
+  http.on("upgrade", (req, socket, head) => {
+    const origin = req.headers.origin;
+    // Browsers always send Origin; a missing one means a local non-browser client.
+    const originAllowed = origin === undefined || allowedOrigins.has(origin);
+    if (req.url !== "/ws" || !originAllowed) {
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
+  });
+
+  return {
+    port,
+    board,
+    close: () =>
+      new Promise<void>((resolve) => {
+        for (const client of clients) client.terminate();
+        wss.close();
+        http.close(() => resolve());
+      }),
+  };
+}

@@ -76,3 +76,8 @@
   padding: 1rem;
   color: var(--text-muted);
 }
+
+.loading {
+  padding: 2rem;
+  color: var(--text-muted);
+}
