@@ -1,0 +1,17 @@
+# Personal / local
+CLAUDE.local.md
+.claude/settings.local.json
+.env
+.env.*
+
+# Dependencies & builds
+node_modules/
+dist/
+build/
+.vite/
+*.log
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

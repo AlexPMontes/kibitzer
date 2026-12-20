@@ -1,0 +1,22 @@
+# Kibitzer
+
+An open source chess coach: review your own games with Stockfish, and chat about them with
+the Claude you already pay for (through Claude Code), right on the board. No API key, no credits.
+
+> Status: early prototype (Phase 0). Not usable yet.
+
+## Development
+
+Requirements: Node.js 22+ and [Claude Code](https://claude.com/claude-code) logged in with your
+subscription.
+
+```sh
+npm install
+npm run dev
+```
+
+Then open http://127.0.0.1:5173.
+
+## License
+
+[GPL-3.0-or-later](LICENSE).
