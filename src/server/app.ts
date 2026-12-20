@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { join } from "node:path";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
@@ -6,6 +7,12 @@ import { parsePgn } from "../shared/game.ts";
 import { ClientMessage, type ServerMessage } from "../shared/protocol.ts";
 import { SAMPLE_PGN } from "../shared/samplePgn.ts";
 import { BoardStore } from "./boardStore.ts";
+import { ClaudeChat } from "./claude/chat.ts";
+import { SessionStore } from "./claude/sessionStore.ts";
+import { COACH_SYSTEM_PROMPT } from "./claude/systemPrompt.ts";
+import { createMcpRequestHandler } from "./mcp/http.ts";
+import { createChessMcpServer } from "./mcp/tools.ts";
+import { claudeWorkingDirectory, kibitzerHome } from "./paths.ts";
 
 export interface ServerOptions {
   readonly host: string;
@@ -16,11 +23,14 @@ export interface ServerOptions {
    * own origin is always allowed. Any other website open in the user's browser is rejected.
    */
   readonly extraAllowedOrigins?: readonly string[];
+  /** Claude model alias or name; defaults to the account's default model. */
+  readonly model?: string;
 }
 
 export interface RunningServer {
   readonly port: number;
   readonly board: BoardStore;
+  readonly chat: ClaudeChat;
   close(): Promise<void>;
 }
 
@@ -34,7 +44,27 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const pgn = SAMPLE_PGN;
   const board = new BoardStore("sample", parsePgn(pgn));
 
+  // Only the Claude process we launch gets this token (through its --mcp-config file).
+  const mcpToken = randomBytes(32).toString("base64url");
+  const handleMcp = createMcpRequestHandler({
+    token: mcpToken,
+    createServer: () =>
+      createChessMcpServer({
+        goToMove: (ply) => {
+          const state = board.navigate(ply, null);
+          return { ply: state.ply, san: board.game.plies[state.ply - 1]?.san ?? null };
+        },
+      }),
+  });
+
   const http = createServer((req, res) => {
+    if (req.url === "/mcp") {
+      handleMcp(req, res).catch((error: unknown) => {
+        console.error("MCP request failed", error);
+        if (!res.headersSent) res.writeHead(500).end();
+      });
+      return;
+    }
     if (req.method === "GET" && req.url === "/health") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ ok: true }));
@@ -80,6 +110,14 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   await new Promise<void>((resolve) => http.listen(options.port, options.host, resolve));
   const { port } = http.address() as AddressInfo;
 
+  const chat = new ClaudeChat({
+    sessions: new SessionStore(join(kibitzerHome(), "sessions.json")),
+    cwd: claudeWorkingDirectory(),
+    mcp: { url: `http://${options.host}:${port}/mcp`, token: mcpToken },
+    systemPrompt: COACH_SYSTEM_PROMPT,
+    ...(options.model === undefined ? {} : { model: options.model }),
+  });
+
   const allowedOrigins = new Set([
     `http://127.0.0.1:${port}`,
     `http://localhost:${port}`,
@@ -100,6 +138,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   return {
     port,
     board,
+    chat,
     close: () =>
       new Promise<void>((resolve) => {
         for (const client of clients) client.terminate();

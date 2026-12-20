@@ -22,6 +22,9 @@ export type ClaudeStreamEvent =
   | {
       readonly kind: "result";
       readonly isError: boolean;
+      /** e.g. "success", "error_during_execution", "error_max_turns". */
+      readonly subtype: string;
+      readonly errors: readonly string[];
       readonly text: string | null;
       readonly sessionId: string;
       readonly durationMs: number;
@@ -88,8 +91,10 @@ const UserMessage = z.object({
 
 const ResultMessage = z.object({
   type: z.literal("result"),
+  subtype: z.string(),
   is_error: z.boolean(),
-  result: z.string().optional(),
+  result: z.string().nullish(),
+  errors: z.array(z.string()).nullish(),
   session_id: z.string(),
   duration_ms: z.number(),
   usage: Usage,
@@ -163,6 +168,8 @@ export function parseStreamLine(line: string): ClaudeStreamEvent[] {
       {
         kind: "result",
         isError: result.data.is_error,
+        subtype: result.data.subtype,
+        errors: result.data.errors ?? [],
         text: result.data.result ?? null,
         sessionId: result.data.session_id,
         durationMs: result.data.duration_ms,

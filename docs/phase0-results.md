@@ -31,3 +31,24 @@ Notes:
 - Spawning one process per turn is fast enough so far (1.3–4.4 s to first token).
 - Claude Code reports an auto-memory path for the working directory. Claude cannot write to it
   (no file tools), but nothing else should either.
+
+## Step 4: Claude runner (2026-12-20)
+
+`npm run e2e:chat` runs the real server (random port, throwaway `KIBITZER_HOME`) and four turns
+through `ClaudeChat`. All checks passed (account default model):
+
+| Turn | Result | First token | Wall |
+|---|---|---|---|
+| 1. "Go to ply 23" | `go_to_move(23)` moved the server board; reply named O-O-O from the tool result | 2.3 s | 3.2 s |
+| 2. "Which ply did you show me?" | "23" (session persisted) | 1.5 s | 2.2 s |
+| 3. Long answer, cancelled at the first token | cancelled; chat free again | 8.4 s | 9.2 s |
+| 4. Turn after the cancel | completed: the session survives a killed process | 1.7 s | 2.5 s |
+
+Error handling verified against the real CLI before writing it:
+
+- `--resume` of a missing session: exit 1, a `result` with `result: null` and
+  `errors: ["No conversation found with session ID: …"]`. Kibitzer starts a new session.
+- `--session-id` already used in the same working directory: exit 1, only stderr
+  `Session ID … is already in use`. Kibitzer resumes it instead.
+- The same session id from a different working directory works as a new session, which confirms
+  that the working directory must stay fixed.

@@ -13,7 +13,6 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       "/health": serverUrl,
-      "/mcp": serverUrl,
       "/ws": { target: serverUrl, ws: true },
     },
   },
