@@ -1,24 +1,10 @@
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-
-type ServerStatus = "checking" | "online" | "offline";
-
-function App() {
-  const [status, setStatus] = useState<ServerStatus>("checking");
-
-  useEffect(() => {
-    fetch("/health")
-      .then((res) => setStatus(res.ok ? "online" : "offline"))
-      .catch(() => setStatus("offline"));
-  }, []);
-
-  return (
-    <main>
-      <h1>Kibitzer</h1>
-      <p>Server: {status}</p>
-    </main>
-  );
-}
+import "@lichess-org/chessground/assets/chessground.base.css";
+import "@lichess-org/chessground/assets/chessground.brown.css";
+import "@lichess-org/chessground/assets/chessground.cburnett.css";
+import "./global.css";
+import { App } from "./App.tsx";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");

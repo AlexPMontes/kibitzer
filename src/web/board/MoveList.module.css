@@ -1,0 +1,52 @@
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 3rem 1fr 1fr;
+  align-items: stretch;
+}
+
+.row:nth-child(odd) {
+  background: var(--surface-2);
+}
+
+.number {
+  padding: 0.3rem 0.6rem;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.move,
+.empty {
+  padding: 0.3rem 0.6rem;
+  text-align: left;
+}
+
+.move {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.move:hover {
+  background: var(--hover);
+}
+
+.active,
+.active:hover {
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.empty {
+  color: var(--text-muted);
+}

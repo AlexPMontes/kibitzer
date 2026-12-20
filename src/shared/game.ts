@@ -1,0 +1,58 @@
+import { Chess } from "chess.js";
+
+export type Color = "white" | "black";
+
+/** One half-move of the game's mainline. `ply` is 1-based: ply 1 is the first move. */
+export interface GamePly {
+  readonly ply: number;
+  readonly moveNumber: number;
+  readonly color: Color;
+  readonly san: string;
+  readonly from: string;
+  readonly to: string;
+  /** Position after this move. */
+  readonly fen: string;
+}
+
+export interface Game {
+  readonly headers: Readonly<Record<string, string>>;
+  /** Position before the first move (ply 0). */
+  readonly startFen: string;
+  readonly plies: readonly GamePly[];
+}
+
+/** Parses a PGN's mainline. Throws if the PGN is invalid. */
+export function parsePgn(pgn: string): Game {
+  const chess = new Chess();
+  chess.loadPgn(pgn);
+  const history = chess.history({ verbose: true });
+  const startFen = history[0]?.before ?? chess.fen();
+  const plies = history.map(
+    (move, index): GamePly => ({
+      ply: index + 1,
+      moveNumber: Number(move.before.split(" ")[5]),
+      color: move.color === "w" ? "white" : "black",
+      san: move.san,
+      from: move.from,
+      to: move.to,
+      fen: move.after,
+    }),
+  );
+  return { headers: chess.getHeaders(), startFen, plies };
+}
+
+/** Clamps `ply` to the game's range: 0 (start) to the last ply. */
+export function clampPly(game: Game, ply: number): number {
+  return Math.min(Math.max(0, Math.trunc(ply)), game.plies.length);
+}
+
+/** Position after `ply` (ply 0 is the start position). */
+export function fenAtPly(game: Game, ply: number): string {
+  const clamped = clampPly(game, ply);
+  return clamped === 0 ? game.startFen : game.plies[clamped - 1]!.fen;
+}
+
+/** Move label in standard notation: "17.Rd8#" for White, "16...Qb8+" for Black. */
+export function moveLabel(move: GamePly): string {
+  return `${move.moveNumber}${move.color === "white" ? "." : "..."}${move.san}`;
+}

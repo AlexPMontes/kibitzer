@@ -13,10 +13,13 @@
     "dev:server": "tsx watch src/server/main.ts",
     "dev:web": "vite",
     "typecheck": "tsc --noEmit",
-    "spike:claude": "tsx scripts/spike-claude.ts"
+    "spike:claude": "tsx scripts/spike-claude.ts",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@lichess-org/chessground": "^10.5.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
+    "chess.js": "^1.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"
@@ -29,6 +32,7 @@
     "concurrently": "^10.1.0",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4"
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
   }
 }

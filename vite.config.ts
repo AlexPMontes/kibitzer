@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
 const serverPort = Number(process.env.KIBITZER_PORT ?? 5174);
@@ -16,6 +16,10 @@ export default defineConfig({
       "/mcp": serverUrl,
       "/ws": { target: serverUrl, ws: true },
     },
+  },
+  test: {
+    root: import.meta.dirname,
+    include: ["src/**/*.test.ts", "test/**/*.test.ts"],
   },
   build: {
     outDir: "../../dist/web",
