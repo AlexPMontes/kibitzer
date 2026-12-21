@@ -18,6 +18,13 @@ export interface PositionInfo {
   readonly lastPly: number;
 }
 
+/** Where a position comes from: the board (default), a ply of the game, or any FEN, plus moves. */
+export interface PositionInput {
+  readonly ply?: number | undefined;
+  readonly fen?: string | undefined;
+  readonly moves?: readonly string[] | undefined;
+}
+
 export interface ChessToolHandlers {
   goToMove(ply: number): PositionInfo;
   drawArrows(arrows: readonly Arrow[]): PositionInfo;
@@ -25,6 +32,8 @@ export interface ChessToolHandlers {
   getCurrentPosition(): PositionInfo;
   /** Plain text: game metadata and the numbered list of moves. */
   getGameContext(): string;
+  evaluatePosition(input: PositionInput & { readonly lines?: number | undefined }): Promise<unknown>;
+  isLegalMove(input: PositionInput & { readonly move: string }): unknown;
 }
 
 function jsonResult(value: unknown) {
@@ -96,6 +105,45 @@ export function createChessMcpServer(handlers: ChessToolHandlers): McpServer {
       },
     },
     ({ arrows }) => jsonResult(handlers.drawArrows(arrows)),
+  );
+
+  const positionSchema = {
+    ply: z.number().int().min(0).optional().describe("A position of the game: the position after this ply."),
+    fen: z.string().max(100).optional().describe("Any position, as FEN. Do not combine with ply."),
+    moves: z
+      .array(z.string().max(10))
+      .max(20)
+      .optional()
+      .describe('Moves in SAN to play first from that position, e.g. ["Qb4"] or ["Nbd7", "Bxf6"].'),
+  };
+
+  server.registerTool(
+    "evaluate_position",
+    {
+      description:
+        "Ask Stockfish to evaluate a position. Without ply or fen it evaluates the position the user is " +
+        "viewing. Use ply for a position of the game, fen for any position, and moves to play moves first: " +
+        'for example ply 17 with moves ["Qb4"] evaluates the alternative 9...Qb4 instead of the move played. ' +
+        "Returns the best lines (up to `lines`) with evaluations from White's point of view in pawns " +
+        '("+1.20" is good for White, "#3" means White mates in 3, "#-3" Black mates). ' +
+        "Always use it before recommending, praising or criticising a move that was not played.",
+      inputSchema: {
+        ...positionSchema,
+        lines: z.number().int().min(1).max(3).optional().describe("How many best lines (1 to 3). Default 1."),
+      },
+    },
+    async (input) => jsonResult(await handlers.evaluatePosition(input)),
+  );
+
+  server.registerTool(
+    "is_legal_move",
+    {
+      description:
+        "Check whether a move is legal in a position (same position arguments as evaluate_position). " +
+        "Returns its SAN and the resulting FEN, or the list of legal moves.",
+      inputSchema: { ...positionSchema, move: z.string().max(10).describe("The move in SAN, e.g. Nf3 or O-O.") },
+    },
+    (input) => jsonResult(handlers.isLegalMove(input)),
   );
 
   server.registerTool(

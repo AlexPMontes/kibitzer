@@ -19,6 +19,7 @@ import { parsePgn } from "../src/shared/game.ts";
 import { SAMPLE_PGN } from "../src/shared/samplePgn.ts";
 import { BoardStore } from "../src/server/boardStore.ts";
 import { createBoardToolHandlers } from "../src/server/boardTools.ts";
+import { DEFAULT_HASH_MB, DEFAULT_POOL_SIZE, EnginePool } from "../src/server/engine/pool.ts";
 import { buildClaudeArgs } from "../src/server/claude/args.ts";
 import { writeMcpConfig } from "../src/server/claude/mcpConfig.ts";
 import { runClaudeTurn } from "../src/server/claude/runTurn.ts";
@@ -61,9 +62,10 @@ await writeFile(join(cwd, "..", "CLAUDE.md"), claudeMd);
 
 // MCP server on a random local port, as the real app will run it.
 const board = new BoardStore("sample", parsePgn(SAMPLE_PGN));
+const engines = new EnginePool({ size: DEFAULT_POOL_SIZE, hashMb: DEFAULT_HASH_MB });
 const sanAtPly12 = board.game.plies[11]!.san;
 const goToMoveCalls: number[] = [];
-const handlers = createBoardToolHandlers(board);
+const handlers = createBoardToolHandlers(board, { pool: engines });
 const token = randomBytes(32).toString("base64url");
 const handleMcp = createMcpRequestHandler({
   token,
@@ -234,6 +236,7 @@ try {
     console.log("\nRecorded test/fixtures/claude-turn-tool-call.jsonl (review it before committing).");
   }
 } finally {
+  engines.close();
   http.close();
   await mcpConfig.dispose();
   await rm(sandbox, { recursive: true, force: true });

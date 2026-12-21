@@ -25,7 +25,8 @@ export function boardContext(board: BoardStore): string {
  * Sent with every message. A long conversation tends to keep the style of its earlier replies
  * over the system prompt, so the marker rule is repeated where Claude cannot miss it.
  */
-export const MOVE_MARKER_REMINDER = "[Reminder: write every game move you mention as [[ply: SAN]].]";
+export const MOVE_MARKER_REMINDER =
+  "[Reminder: write every game move you mention as [[ply: SAN]]. Check any alternative move with evaluate_position before recommending it.]";
 
 export interface ChatRoomOptions {
   readonly chat: ClaudeChat;

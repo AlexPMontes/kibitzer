@@ -20,3 +20,7 @@ Then open http://127.0.0.1:5173.
 ## License
 
 [GPL-3.0-or-later](LICENSE).
+
+Kibitzer includes [Stockfish](https://stockfishchess.org/) 19 (lite build of
+[Stockfish.js](https://github.com/nmrugg/stockfish.js)), GPL-3.0. See
+[vendor/stockfish](vendor/stockfish/README.md) for the exact version and its source code.

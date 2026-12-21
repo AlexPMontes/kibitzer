@@ -1,6 +1,9 @@
-import { fenAtPly, moveLabel } from "../shared/game.ts";
+import { Chess } from "chess.js";
+import { clampPly, fenAtPly, moveLabel } from "../shared/game.ts";
 import type { BoardStore } from "./boardStore.ts";
-import type { ChessToolHandlers, PositionInfo } from "./mcp/tools.ts";
+import { evaluatePosition, numberedLine, playMoves } from "./engine/evaluate.ts";
+import type { EnginePool } from "./engine/pool.ts";
+import type { ChessToolHandlers, PositionInfo, PositionInput } from "./mcp/tools.ts";
 
 const STANDARD_START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -47,9 +50,66 @@ export function gameContextText(board: BoardStore): string {
   return lines.join("\n");
 }
 
-/** MCP tool handlers that read and drive the server-side board. */
-export function createBoardToolHandlers(board: BoardStore): ChessToolHandlers {
+export interface EngineAccess {
+  readonly pool: EnginePool;
+  /** Overrides the node budget (tests use a small one). */
+  readonly nodes?: number;
+}
+
+interface ResolvedPosition {
+  /** Where the position comes from, in words: "after 9.Bg5 (ply 17), then 9...Qb4". */
+  readonly description: string;
+  /** Position before `moves`. */
+  readonly startFen: string;
+  /** Position to look at, after `moves`. */
+  readonly fen: string;
+}
+
+function resolvePosition(board: BoardStore, input: PositionInput): ResolvedPosition {
+  if (input.fen !== undefined && input.ply !== undefined) throw new Error("Give either ply or fen, not both.");
+  let startFen: string;
+  let description: string;
+  if (input.fen !== undefined) {
+    try {
+      startFen = new Chess(input.fen).fen();
+    } catch (error) {
+      throw new Error(`Invalid FEN: ${(error as Error).message}`);
+    }
+    description = "the given FEN";
+  } else {
+    const ply = clampPly(board.game, input.ply ?? board.state.ply);
+    const move = board.game.plies[ply - 1];
+    startFen = fenAtPly(board.game, ply);
+    description = move ? `after ${moveLabel(move)} (ply ${ply})` : "the starting position (ply 0)";
+    if (input.ply === undefined) description += ", the position the user is viewing";
+  }
+  const moves = input.moves ?? [];
+  const fen = playMoves(startFen, moves);
+  if (moves.length > 0) description += `, then ${numberedLine(startFen, moves)}`;
+  return { description, startFen, fen };
+}
+
+/** MCP tool handlers that read and drive the server-side board and query Stockfish. */
+export function createBoardToolHandlers(board: BoardStore, engine: EngineAccess): ChessToolHandlers {
   return {
+    async evaluatePosition(input) {
+      const position = resolvePosition(board, input);
+      const evaluation = await evaluatePosition(engine.pool, position.fen, {
+        lines: input.lines ?? 1,
+        ...(engine.nodes === undefined ? {} : { nodes: engine.nodes }),
+      });
+      return { position: position.description, ...evaluation };
+    },
+    isLegalMove(input) {
+      const position = resolvePosition(board, input);
+      const chess = new Chess(position.fen);
+      try {
+        const move = chess.move(input.move);
+        return { legal: true, position: position.description, san: move.san, fenAfter: chess.fen() };
+      } catch {
+        return { legal: false, position: position.description, legalMoves: chess.moves() };
+      }
+    },
     goToMove(ply) {
       board.navigate(ply, null);
       return positionInfo(board);

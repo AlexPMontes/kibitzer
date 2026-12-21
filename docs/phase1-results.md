@@ -70,3 +70,31 @@ Findings:
 | 2. Clear the arrows | 1.2 s (tool chip) | 1.9 s | 2.8 s |
 | 3. Which move is on the board | 1.1 s | 1.1 s | 2.1 s |
 | 4–6. Shell, file, web (refused) | 1.1 s | 1.1 s | 2.6–2.7 s |
+
+## Step 3: Stockfish in the server, evaluate_position (2026-12-21)
+
+- `vendor/stockfish/`: the lite single-threaded build of Stockfish.js 19.0.2 (1.9 MB), unmodified,
+  with its license, checksums and links to the source of that exact version (tags checked on
+  GitHub). A one-line `package.json` marks it as CommonJS, since Kibitzer uses ES modules.
+- `EnginePool`: two engines started on first use, one thread and a 16 MB hash each, hash cleared
+  before every position, fixed node limit. Interactive searches (Claude's) start before any
+  queued background search; a queued search can be cancelled; a crashed engine is replaced.
+- MCP tools `evaluate_position` (the viewed position, a ply, or a FEN, plus optional moves; up to 3
+  lines; evaluations from White's point of view; lines in SAN with move numbers; 1,000,000 nodes)
+  and `is_legal_move`.
+- System prompt: never recommend, praise or criticise an alternative without `evaluate_position`;
+  judge played moves with it too. The per-message reminder repeats the alternatives rule.
+- Tests run the real engine with small node budgets: the Opera Game mate in two, identical
+  results for the same position whatever was searched before, priority and cancellation.
+
+`npm run e2e:engine` (Sonnet), all checks passed:
+
+| Question | Stockfish calls | Alternatives proposed | Unchecked | Time |
+|---|---|---|---|---|
+| "What could Black have played instead of 9...b5?" | 1 (ply 17, 3 lines) | 15 (moves of 3 engine lines) | 0 | 9.8 s |
+| "Was 12.O-O-O the best move?" | 1 (ply 22, 3 lines) | 5 | 0 | 6.0 s |
+| "Where did Black go most wrong, and what should they have played?" | 5 | 6 | 0 | 17.1 s |
+
+In Phase 0, Claude suggested 9...Qb4 from its own judgment. Now it evaluates the position first
+and answers 9...a5 (+2.52, the engine's best), 9...Na6 (+2.81) and 9...a6 (+2.79), and it
+locates Black's biggest mistake (9...b5, from +2.52 to +4.45) from engine numbers.

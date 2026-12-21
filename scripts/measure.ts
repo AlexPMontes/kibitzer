@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BoardStore } from "../src/server/boardStore.ts";
 import { createBoardToolHandlers } from "../src/server/boardTools.ts";
+import { DEFAULT_HASH_MB, DEFAULT_POOL_SIZE, EnginePool } from "../src/server/engine/pool.ts";
 import { boardContext, MOVE_MARKER_REMINDER } from "../src/server/chatRoom.ts";
 import { buildClaudeArgs } from "../src/server/claude/args.ts";
 import { writeMcpConfig } from "../src/server/claude/mcpConfig.ts";
@@ -69,10 +70,11 @@ const cwd = join(sandbox, "claude-cwd");
 await mkdir(cwd, { recursive: true });
 
 const board = new BoardStore("sample", parsePgn(SAMPLE_PGN));
+const engines = new EnginePool({ size: DEFAULT_POOL_SIZE, hashMb: DEFAULT_HASH_MB });
 const token = randomBytes(16).toString("hex");
 const handleMcp = createMcpRequestHandler({
   token,
-  createServer: () => createChessMcpServer(createBoardToolHandlers(board)),
+  createServer: () => createChessMcpServer(createBoardToolHandlers(board, { pool: engines })),
 });
 const http = createServer((req, res) => void handleMcp(req, res));
 await new Promise<void>((resolve) => http.listen(0, "127.0.0.1", resolve));
@@ -202,6 +204,7 @@ try {
     if (side.length > 0) console.log(`Side models used by Claude Code: ${side.join("; ")}`);
   }
 } finally {
+  engines.close();
   http.close();
   await mcp.dispose();
   await removeClaudeSessions(cwd);

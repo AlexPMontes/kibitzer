@@ -37,6 +37,20 @@ function toolLabel(game: Game, part: ToolPart): string {
       return "Looked at the board";
     case "get_game_context":
       return "Read the game";
+    case "evaluate_position": {
+      const where =
+        input.ply === 0
+          ? "start position"
+          : typeof input.ply === "number"
+            ? `after ${plyLabel(game, input.ply)}`
+            : input.fen
+              ? "a position"
+              : "this position";
+      const moves = Array.isArray(input.moves) && input.moves.length > 0 ? ` → ${input.moves.join(" ")}` : "";
+      return `Stockfish: ${where}${moves}`;
+    }
+    case "is_legal_move":
+      return typeof input.move === "string" ? `Checked that ${input.move} is legal` : "Checked a move";
     case "ping":
       return "Checked the board";
     default:

@@ -8,6 +8,7 @@ import { ClientMessage, DEFAULT_CHAT_MODEL, type ChatModel, type ServerMessage }
 import { SAMPLE_PGN } from "../shared/samplePgn.ts";
 import { BoardStore } from "./boardStore.ts";
 import { createBoardToolHandlers } from "./boardTools.ts";
+import { DEFAULT_HASH_MB, DEFAULT_POOL_SIZE, EnginePool } from "./engine/pool.ts";
 import { ChatLog } from "./chatLog.ts";
 import { ChatRoom } from "./chatRoom.ts";
 import { SettingsStore } from "./settings.ts";
@@ -30,6 +31,8 @@ export interface ServerOptions {
   readonly extraAllowedOrigins?: readonly string[];
   /** Model to start with when the user has not picked one yet (default: Sonnet). */
   readonly model?: ChatModel;
+  /** Node budget for evaluate_position (tests use a small one). */
+  readonly engineNodes?: number;
   /** Replaces the real `claude` process in tests. */
   readonly runClaudeTurn?: typeof runClaudeTurn;
 }
@@ -57,11 +60,20 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const chatLog = new ChatLog(join(kibitzerHome(), "chats", `${board.gameId}.jsonl`));
   const savedChat = await chatLog.load();
 
+  // Engines start on first use, so a server nobody asks about never runs Stockfish.
+  const engines = new EnginePool({ size: DEFAULT_POOL_SIZE, hashMb: DEFAULT_HASH_MB });
+
   // Only the Claude process we launch gets this token (through its --mcp-config file).
   const mcpToken = randomBytes(32).toString("base64url");
   const handleMcp = createMcpRequestHandler({
     token: mcpToken,
-    createServer: () => createChessMcpServer(createBoardToolHandlers(board)),
+    createServer: () =>
+      createChessMcpServer(
+        createBoardToolHandlers(board, {
+          pool: engines,
+          ...(options.engineNodes === undefined ? {} : { nodes: options.engineNodes }),
+        }),
+      ),
   });
 
   const http = createServer((req, res) => {
@@ -191,6 +203,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       wss.close();
       await new Promise<void>((resolve) => http.close(() => resolve()));
       await chatLog.flush();
+      engines.close();
     },
   };
 }
