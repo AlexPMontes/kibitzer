@@ -117,3 +117,48 @@ locates Black's biggest mistake (9...b5, from +2.52 to +4.45) from engine number
 - 97 tests. `npm run e2e:games` (1 Sonnet message): after pasting a game, Claude read it with
   `get_game_context`, named its players and moved the board to its final move; no mention of the
   sample game.
+
+## Step 5 (part 1): move classification and the node budget (2026-12-21)
+
+Classification (`src/shared/classify.ts`) follows lichess's rules: the drop in winning chances
+(`2 / (1 + e^(-0.00368208·cp)) − 1`, in [−1, 1]) of 0.1 / 0.2 / 0.3 makes an inaccuracy /
+mistake / blunder; allowing or losing a forced mate has its own rules; the engine's best move is
+never marked.
+
+`npm run spike:budget` analyses every position of three public games (Morphy 1858, Deep Blue vs
+Kasparov 1997 game 6, Kasparov vs Topalov 1999) with 2 engines and compares the classifications
+with a reference budget. Apple M4, Stockfish 19 lite, ~1,000k nodes/s per engine.
+
+Against 1,000,000 nodes (evaluate_position's budget):
+
+| Game | Nodes | Time | Mistake/blunder changes | Inaccuracy changes | Mean eval Δ | Same best move |
+|---|---|---|---|---|---|---|
+| Morphy 1858 (33 plies) | 300,000 | 4.0 s | 2 | 1 | 0.45 | 29/34 |
+| Morphy 1858 | 500,000 | 6.7 s | 3 | 1 | 0.14 | 30/34 |
+| Deep Blue vs Kasparov (37 plies) | 300,000 | 5.3 s | 0 | 3 | 0.17 | 30/38 |
+| Deep Blue vs Kasparov | 500,000 | 8.9 s | 1 | 3 | 0.14 | 34/38 |
+| Kasparov vs Topalov (87 plies) | 300,000 | 10.7 s | 1 | 5 | 0.47 | 76/88 |
+| Kasparov vs Topalov | 500,000 | 17.8 s | 0 | 3 | 0.30 | 81/88 |
+
+1,000,000 itself against 2,000,000 (`KZ_REFERENCE=2000000 KZ_BUDGETS=1000000`):
+
+| Game | Time at 1M | Mistake/blunder changes | Inaccuracy changes | Mean eval Δ | Same best move |
+|---|---|---|---|---|---|
+| Morphy 1858 | 13.6 s | 2 | 1 | 0.15 | 32/34 |
+| Deep Blue vs Kasparov | 17.8 s | 0 | 0 | 0.15 | 33/38 |
+| Kasparov vs Topalov | 35.8 s | 1 | 2 | 0.27 | 76/88 |
+
+One of the author's own games (59 plies, not in the repo) showed the same pattern: 300k changed
+2 mistake/blunder labels, 500k 3, and 1M against 2M 4.
+
+Findings:
+
+- No budget leaves the labels unchanged, not even 1M against 2M: a move whose loss sits near a
+  threshold flips between neighbouring labels (mistake ↔ blunder) with any change of budget. The
+  "no change against 1M" criterion of the plan cannot be met by any budget.
+- Most changes are one level apart. Two or more levels apart: 300k twice (15...Nxd7 inaccuracy →
+  blunder; 24.Rxd4, Kasparov's famous sacrifice, good → mistake), 500k never, 1M against 2M
+  twice (6...Nf6 blunder → inaccuracy; 31...Kxa3 blunder → good).
+- Time is linear in nodes: at 1M, 0.41 s per position with 2 engines here, so a 40-move game
+  (81 positions) takes ~33 s, and 3–4× that on an older laptop. Node limits give the same result
+  on every machine; a slower one only waits longer.
