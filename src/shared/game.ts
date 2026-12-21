@@ -56,3 +56,9 @@ export function fenAtPly(game: Game, ply: number): string {
 export function moveLabel(move: GamePly): string {
   return `${move.moveNumber}${move.color === "white" ? "." : "..."}${move.san}`;
 }
+
+/** A player's name from the headers, or "White"/"Black" when the PGN leaves it unknown ("?"). */
+export function playerName(game: Game, color: Color): string {
+  const name = game.headers[color === "white" ? "White" : "Black"]?.trim();
+  return name && name !== "?" ? name : color === "white" ? "White" : "Black";
+}

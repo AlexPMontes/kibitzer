@@ -29,7 +29,7 @@ describe("board sync over WebSocket", () => {
     await b.next();
     if (helloA.type !== "hello") throw new Error("expected hello");
 
-    a.send({ type: "board.navigate", ply: 5, seq: 1 });
+    a.send({ type: "board.navigate", gameId: "sample", ply: 5, seq: 1 });
     const expected = {
       type: "board.state",
       board: { ply: 5, version: 1 },
@@ -49,8 +49,8 @@ describe("board sync over WebSocket", () => {
   it("clamps navigation to the game and ignores invalid messages", async () => {
     const client = new TestClient(url);
     await client.next();
-    client.send({ type: "board.navigate", ply: "five" });
-    client.send({ type: "board.navigate", ply: 999, seq: 1 });
+    client.send({ type: "board.navigate", gameId: "sample", ply: "five" });
+    client.send({ type: "board.navigate", gameId: "sample", ply: 999, seq: 1 });
     expect(await client.next()).toMatchObject({ board: { ply: 33 } });
   });
 
@@ -79,7 +79,7 @@ describe("arrows over WebSocket", () => {
       board: { arrows: [{ from: "d1", to: "d8", color: "red" }] },
       origin: null,
     });
-    client.send({ type: "board.navigate", ply: 3, seq: 1 });
+    client.send({ type: "board.navigate", gameId: "sample", ply: 3, seq: 1 });
     expect(await client.next()).toMatchObject({ board: { ply: 3, arrows: [] } });
   });
 });

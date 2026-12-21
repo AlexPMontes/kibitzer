@@ -20,7 +20,8 @@
     "e2e:links": "tsx scripts/links-e2e.ts",
     "measure": "tsx scripts/measure.ts",
     "spike:stockfish": "tsx scripts/spike-stockfish.ts",
-    "e2e:engine": "tsx scripts/engine-e2e.ts"
+    "e2e:engine": "tsx scripts/engine-e2e.ts",
+    "e2e:games": "tsx scripts/games-e2e.ts"
   },
   "dependencies": {
     "@lichess-org/chessground": "^10.5.0",

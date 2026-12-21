@@ -25,6 +25,21 @@
   border-bottom: 1px solid var(--border);
 }
 
+.gamesLink {
+  margin: 0 0 0.4rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.gamesLink:hover {
+  color: var(--text);
+}
+
 .players {
   font-weight: 600;
 }
@@ -46,7 +61,7 @@
 
 .controls {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   border-top: 1px solid var(--border);
 }
 

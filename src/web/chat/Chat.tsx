@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import Markdown, { type Components } from "react-markdown";
 import { isChatBusy, type ChatMessage, type ToolPart } from "../../shared/chat.ts";
-import { moveLabel, type Game } from "../../shared/game.ts";
+import { moveLabel, playerName, type Game } from "../../shared/game.ts";
 import { MOVE_LINK_PREFIX, moveMarkersToMarkdown } from "../../shared/moveLinks.ts";
 import { CHAT_MODELS, type ChatModel } from "../../shared/protocol.ts";
 import { useAppStore } from "../store.ts";
@@ -181,8 +181,8 @@ export function Chat({ game }: { game: Game }) {
     }
   };
 
-  const white = game.headers.White ?? "White";
-  const black = game.headers.Black ?? "Black";
+  const white = playerName(game, "white");
+  const black = playerName(game, "black");
   const lastModel = modelLabel(chat.model);
 
   return (

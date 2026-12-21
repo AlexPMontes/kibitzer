@@ -44,6 +44,7 @@ const STREAM = [
 ];
 
 let home: string;
+const sharedHome = process.env.KIBITZER_HOME;
 let server: RunningServer;
 let url: string;
 let prompts: string[];
@@ -74,7 +75,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await server.close();
-  delete process.env.KIBITZER_HOME;
+  process.env.KIBITZER_HOME = sharedHome;
   await rm(home, { recursive: true, force: true });
 });
 
@@ -258,5 +259,142 @@ describe("saved conversation, new conversation and model", () => {
 
     await restart();
     expect(await new TestClient(url).next()).toMatchObject({ settings: { model: "opus" } });
+  });
+});
+
+const PASTED = `[White "Alice"]
+[Black "Bob"]
+
+1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7#`;
+
+async function openedGame(client: TestClient) {
+  const messages = await collectUntil(client, (m) => m.type === "game.opened" || m.type === "game.rejected");
+  const last = messages.at(-1)!;
+  if (last.type !== "game.opened") throw new Error(`expected game.opened, got ${JSON.stringify(last)}`);
+  return last;
+}
+
+describe("pasting and switching games", () => {
+  it("lists the sample game first, and opens a pasted game in every tab", async () => {
+    const a = new TestClient(url);
+    const b = new TestClient(url);
+    expect(await a.next()).toMatchObject({ type: "hello", games: [{ id: "sample", white: "Paul Morphy" }] });
+    await b.next();
+
+    a.send({ type: "game.import", pgn: PASTED });
+    const forA = await openedGame(a);
+    const forB = await openedGame(b);
+    expect(forA.game.id).toMatch(/^[0-9a-f]{16}$/);
+    expect(forB).toEqual(forA);
+    expect(forA).toMatchObject({ board: { gameId: forA.game.id, ply: 0 }, chat: { messages: [] } });
+    expect(await a.next()).toMatchObject({ type: "games.list", games: [{ id: forA.game.id, white: "Alice" }, { id: "sample" }] });
+    expect(server.board.game.plies).toHaveLength(7);
+    expect(await readFile(join(home, "games", `${forA.game.id}.pgn`), "utf8")).toContain('[White "Alice"]');
+  });
+
+  it("tells only the tab that pasted it why a PGN was refused", async () => {
+    const a = new TestClient(url);
+    const b = new TestClient(url);
+    await a.next();
+    await b.next();
+    a.send({ type: "game.import", pgn: "1. e4 e5 2. Ke3" });
+    expect(await a.next()).toEqual({
+      type: "game.rejected",
+      reason: "Move 2 for White, “Ke3”, is not legal (after 1...e5).",
+    });
+    b.send({ type: "chat.send", text: "still here?" });
+    expect(await b.next()).toMatchObject({ type: "chat.user" });
+    expect(server.board.gameId).toBe("sample");
+  });
+
+  it("gives each game its own Claude conversation and transcript", async () => {
+    const client = new TestClient(url);
+    await client.next();
+    await ask(client, "about the sample");
+    client.send({ type: "game.import", pgn: PASTED });
+    const pasted = await openedGame(client);
+    await ask(client, "about my game");
+
+    client.send({ type: "game.open", id: "sample" });
+    const sample = await openedGame(client);
+    expect(sample.chat.messages[0]).toMatchObject({ role: "user", parts: [{ text: "about the sample" }] });
+    await ask(client, "back to the sample");
+
+    const sessions = argsList.map((args) =>
+      args.includes("--resume") ? argAfter(args, "--resume") : argAfter(args, "--session-id"),
+    );
+    expect(sessions[1]).not.toBe(sessions[0]);
+    expect(sessions[2]).toBe(sessions[0]);
+    expect(argsList[2]).toContain("--resume");
+
+    await restart();
+    const hello = await new TestClient(url).next();
+    // The last opened game comes back after a restart.
+    expect(hello).toMatchObject({ type: "hello", game: { id: "sample" } });
+    expect(hello.type === "hello" && hello.games.map((game) => game.id)).toEqual(["sample", pasted.game.id]);
+  });
+
+  it("does not save the same game twice", async () => {
+    const client = new TestClient(url);
+    await client.next();
+    client.send({ type: "game.import", pgn: PASTED });
+    const first = await openedGame(client);
+    client.send({ type: "game.import", pgn: `\n${PASTED.replace(" 2.", "\n2.")}\n` });
+    const second = await openedGame(client);
+    expect(second.game.id).toBe(first.game.id);
+    expect(server.library.list()).toHaveLength(2);
+  });
+
+  it("stops Claude's reply about the previous game before switching", async () => {
+    hold = true;
+    const client = new TestClient(url);
+    await client.next();
+    client.send({ type: "chat.send", text: "long question" });
+    await collectUntil(client, (m) => m.type === "chat.turnStarted");
+    client.send({ type: "game.import", pgn: PASTED });
+    const messages = await collectUntil(client, (m) => m.type === "game.opened");
+    expect(messages.map((m) => m.type)).toEqual(["chat.turnEnded", "game.opened"]);
+    expect(messages[0]).toMatchObject({ status: "cancelled" });
+  });
+
+  it("ignores navigation meant for a game that is no longer open", async () => {
+    const client = new TestClient(url);
+    await client.next();
+    client.send({ type: "game.import", pgn: PASTED });
+    const opened = await openedGame(client);
+    await client.next(); // games.list
+    client.send({ type: "board.navigate", gameId: "sample", ply: 20, seq: 1 });
+    client.send({ type: "board.navigate", gameId: opened.game.id, ply: 3, seq: 2 });
+    expect(await client.next()).toMatchObject({ type: "board.state", board: { ply: 3 }, origin: { seq: 2 } });
+  });
+
+  it("shares the board orientation between tabs and remembers it per game", async () => {
+    const a = new TestClient(url);
+    const b = new TestClient(url);
+    await a.next();
+    await b.next();
+    a.send({ type: "game.setOrientation", gameId: "sample", orientation: "black" });
+    const flipped = { type: "game.orientation", gameId: "sample", orientation: "black" };
+    expect(await a.next()).toEqual(flipped);
+    expect(await b.next()).toEqual(flipped);
+
+    a.send({ type: "game.import", pgn: PASTED });
+    expect((await openedGame(a)).game.orientation).toBe("white");
+    a.send({ type: "game.open", id: "sample" });
+    expect((await openedGame(a)).game.orientation).toBe("black");
+    await restart();
+    expect(await new TestClient(url).next()).toMatchObject({ game: { id: "sample", orientation: "black" } });
+  });
+});
+
+describe("damaged game files", () => {
+  it("opens the sample game if the last game's file is gone", async () => {
+    const client = new TestClient(url);
+    await client.next();
+    client.send({ type: "game.import", pgn: PASTED });
+    const opened = await openedGame(client);
+    await rm(join(home, "games", `${opened.game.id}.pgn`));
+    await restart();
+    expect(await new TestClient(url).next()).toMatchObject({ type: "hello", game: { id: "sample" } });
   });
 });

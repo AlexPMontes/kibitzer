@@ -1,8 +1,9 @@
 import { useEffect } from "react";
-import { fenAtPly, type Game } from "../shared/game.ts";
+import { fenAtPly, playerName, type Game } from "../shared/game.ts";
 import { Board } from "./board/Board.tsx";
 import { MoveList } from "./board/MoveList.tsx";
 import { Chat } from "./chat/Chat.tsx";
+import { GamesScreen } from "./games/GamesScreen.tsx";
 import { useAppStore, type ConnectionStatus } from "./store.ts";
 import styles from "./App.module.css";
 
@@ -22,7 +23,9 @@ const STATUS_LABEL: Record<ConnectionStatus, string> = {
 export function App() {
   const game = useAppStore((state) => state.game);
   const status = useAppStore((state) => state.status);
+  const screen = useAppStore((state) => state.screen);
   if (!game) return <p className={styles.loading}>Kibitzer · {STATUS_LABEL[status]}</p>;
+  if (screen === "games") return <GamesScreen />;
   return <AnalysisView game={game} />;
 }
 
@@ -30,6 +33,9 @@ function AnalysisView({ game }: { game: Game }) {
   const ply = useAppStore((state) => state.board.ply);
   const arrows = useAppStore((state) => state.board.arrows);
   const goTo = useAppStore((state) => state.navigate);
+  const orientation = useAppStore((state) => state.orientation);
+  const flipBoard = useAppStore((state) => state.flipBoard);
+  const showScreen = useAppStore((state) => state.showScreen);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -42,6 +48,11 @@ function AnalysisView({ game }: { game: Game }) {
         ArrowDown: () => game.plies.length,
         End: () => game.plies.length,
       };
+      if (event.key === "f" || event.key === "F") {
+        event.preventDefault();
+        useAppStore.getState().flipBoard();
+        return;
+      }
       const action = actions[event.key];
       if (!action) return;
       event.preventDefault();
@@ -53,8 +64,8 @@ function AnalysisView({ game }: { game: Game }) {
   }, [game]);
 
   const move = ply === 0 ? null : (game.plies[ply - 1] ?? null);
-  const white = game.headers.White ?? "White";
-  const black = game.headers.Black ?? "Black";
+  const white = playerName(game, "white");
+  const black = playerName(game, "black");
 
   return (
     <div className={styles.layout}>
@@ -62,7 +73,7 @@ function AnalysisView({ game }: { game: Game }) {
         <Board
           fen={fenAtPly(game, ply)}
           lastMove={move ? [move.from, move.to] : null}
-          orientation="white"
+          orientation={orientation}
           check={move ? /[+#]$/.test(move.san) : false}
           arrows={arrows}
         />
@@ -70,11 +81,16 @@ function AnalysisView({ game }: { game: Game }) {
 
       <section className={styles.sidePanel}>
         <header className={styles.gameHeader}>
+          <button type="button" className={styles.gamesLink} onClick={() => showScreen("games")}>
+            ← Games
+          </button>
           <div className={styles.players}>
             {white} <span className={styles.vs}>vs</span> {black}
           </div>
           <div className={styles.meta}>
-            {[game.headers.Event, game.headers.Date, game.headers.Result].filter(Boolean).join(" · ")}
+            {[game.headers.Event, game.headers.Date, game.headers.Result]
+              .filter((value) => value && !/^[?.*]+$/.test(value))
+              .join(" · ")}
           </div>
         </header>
         <MoveList plies={game.plies} currentPly={ply} onSelect={goTo} />
@@ -83,6 +99,7 @@ function AnalysisView({ game }: { game: Game }) {
           <button type="button" onClick={() => goTo(ply - 1)} title="Previous (←)">◀</button>
           <button type="button" onClick={() => goTo(ply + 1)} title="Next (→)">▶</button>
           <button type="button" onClick={() => goTo(game.plies.length)} title="End (↓ / End)">⏭</button>
+          <button type="button" onClick={flipBoard} title="Flip the board (F)" aria-label="Flip the board">⇅</button>
         </nav>
       </section>
 

@@ -3,14 +3,21 @@ import { join } from "node:path";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
-import { parsePgn } from "../shared/game.ts";
-import { ClientMessage, DEFAULT_CHAT_MODEL, type ChatModel, type ServerMessage } from "../shared/protocol.ts";
-import { SAMPLE_PGN } from "../shared/samplePgn.ts";
+import {
+  ClientMessage,
+  DEFAULT_CHAT_MODEL,
+  type ChatModel,
+  type OpenGame,
+  type Orientation,
+  type ServerMessage,
+} from "../shared/protocol.ts";
 import { BoardStore } from "./boardStore.ts";
 import { createBoardToolHandlers } from "./boardTools.ts";
 import { DEFAULT_HASH_MB, DEFAULT_POOL_SIZE, EnginePool } from "./engine/pool.ts";
 import { ChatLog } from "./chatLog.ts";
 import { ChatRoom } from "./chatRoom.ts";
+import { GameLibrary, SAMPLE_GAME_ID, type LoadedGame } from "./gameLibrary.ts";
+import { PgnImportError } from "./pgnImport.ts";
 import { SettingsStore } from "./settings.ts";
 import { ClaudeChat } from "./claude/chat.ts";
 import type { runClaudeTurn } from "./claude/runTurn.ts";
@@ -39,10 +46,24 @@ export interface ServerOptions {
 
 export interface RunningServer {
   readonly port: number;
+  /** Board of the open game (changes when another game is opened). */
   readonly board: BoardStore;
   readonly chat: ClaudeChat;
+  /** Chat of the open game. */
   readonly room: ChatRoom;
+  readonly library: GameLibrary;
   close(): Promise<void>;
+}
+
+/** The game every tab is showing. Only one is open at a time. */
+interface ActiveGame {
+  readonly id: string;
+  readonly pgn: string;
+  orientation: Orientation;
+  readonly board: BoardStore;
+  readonly log: ChatLog;
+  readonly room: ChatRoom;
+  readonly unsubscribe: () => void;
 }
 
 const MAX_MESSAGE_BYTES = 64 * 1024;
@@ -51,14 +72,21 @@ function send(socket: WebSocket, message: ServerMessage): void {
   if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
 }
 
+/** The game opened last, or the sample if that game's file is gone or unreadable. */
+async function openLastGame(library: GameLibrary): Promise<LoadedGame> {
+  try {
+    return await library.open(library.lastOpenedId);
+  } catch (error) {
+    console.warn(`could not reopen game ${library.lastOpenedId}, opening the sample game`, error);
+    return library.open(SAMPLE_GAME_ID);
+  }
+}
+
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
-  const pgn = SAMPLE_PGN;
-  const board = new BoardStore("sample", parsePgn(pgn));
   const settings = await SettingsStore.load(join(kibitzerHome(), "settings.json"), {
     model: options.model ?? DEFAULT_CHAT_MODEL,
   });
-  const chatLog = new ChatLog(join(kibitzerHome(), "chats", `${board.gameId}.jsonl`));
-  const savedChat = await chatLog.load();
+  const library = await GameLibrary.load(join(kibitzerHome(), "games"));
 
   // Engines start on first use, so a server nobody asks about never runs Stockfish.
   const engines = new EnginePool({ size: DEFAULT_POOL_SIZE, hashMb: DEFAULT_HASH_MB });
@@ -69,7 +97,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     token: mcpToken,
     createServer: () =>
       createChessMcpServer(
-        createBoardToolHandlers(board, {
+        createBoardToolHandlers(active.board, {
           pool: engines,
           ...(options.engineNodes === undefined ? {} : { nodes: options.engineNodes }),
         }),
@@ -93,15 +121,65 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     res.end("Not found");
   });
 
-  // Created once the port is known (Claude needs the MCP URL); no client connects before that.
-  let room!: ChatRoom;
-
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
   const clients = new Set<WebSocket>();
+  const broadcast = (message: ServerMessage) => {
+    for (const client of clients) send(client, message);
+  };
 
-  board.subscribe((state, origin) => {
-    for (const client of clients) send(client, { type: "board.state", board: state, origin });
+  // Set before the WebSocket accepts connections (Claude needs the port, for the MCP URL).
+  let chat!: ClaudeChat;
+  let active!: ActiveGame;
+
+  async function activate(loaded: LoadedGame): Promise<ActiveGame> {
+    const board = new BoardStore(loaded.id, loaded.game);
+    const log = new ChatLog(join(kibitzerHome(), "chats", `${loaded.id}.jsonl`));
+    const room = new ChatRoom({
+      chat,
+      board,
+      log,
+      initialState: await log.load(),
+      model: () => settings.current.model,
+      broadcast,
+    });
+    const unsubscribe = board.subscribe((state, origin) => broadcast({ type: "board.state", board: state, origin }));
+    return { id: loaded.id, pgn: loaded.pgn, orientation: loaded.orientation, board, log, room, unsubscribe };
+  }
+
+  const openGameMessage = (): OpenGame => ({
+    game: { id: active.id, pgn: active.pgn, orientation: active.orientation },
+    board: active.board.state,
+    chat: active.room.state,
   });
+
+  // Opening games one after another keeps a single game open at any time.
+  let switching: Promise<void> = Promise.resolve();
+
+  /** Opens a saved game in every tab, stopping any reply about the previous one. */
+  function openGame(socket: WebSocket, id: () => Promise<string>): void {
+    switching = switching.then(async () => {
+      try {
+        const gameId = await id();
+        if (gameId === active.id) {
+          send(socket, { type: "game.opened", ...openGameMessage() });
+          return;
+        }
+        const loaded = await library.open(gameId);
+        const previous = active;
+        // The previous game's last chat events reach the tabs before the switch.
+        await previous.room.close();
+        previous.unsubscribe();
+        await previous.log.flush();
+        active = await activate(loaded);
+        broadcast({ type: "game.opened", ...openGameMessage() });
+        broadcast({ type: "games.list", games: library.list() });
+      } catch (error) {
+        if (!(error instanceof PgnImportError)) console.error("could not open a game", error);
+        const reason = error instanceof PgnImportError ? error.message : "Could not open that game.";
+        send(socket, { type: "game.rejected", reason });
+      }
+    });
+  }
 
   wss.on("connection", (socket) => {
     const clientId = randomUUID();
@@ -122,58 +200,67 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       const message = parsed.data;
       switch (message.type) {
         case "board.navigate":
-          board.navigate(message.ply, { clientId, seq: message.seq });
+          // A navigation sent just before another game was opened is meant for the old one.
+          if (message.gameId === active.id) active.board.navigate(message.ply, { clientId, seq: message.seq });
           break;
         case "chat.send": {
-          const rejection = room.send(message.text);
+          const rejection = active.room.send(message.text);
           if (rejection) send(socket, { type: "chat.rejected", reason: rejection });
           break;
         }
         case "chat.cancel":
-          room.cancel();
+          active.room.cancel();
           break;
         case "chat.new":
-          void room.newConversation().then((rejection) => {
+          void active.room.newConversation().then((rejection) => {
             if (rejection) send(socket, { type: "chat.rejected", reason: rejection });
           });
           break;
         case "settings.setModel":
           void settings.update({ model: message.model }).then((current) => {
-            for (const client of clients) send(client, { type: "settings.state", settings: current });
+            broadcast({ type: "settings.state", settings: current });
           });
           break;
+        case "game.import":
+          openGame(socket, () => library.import(message.pgn));
+          break;
+        case "game.open":
+          openGame(socket, () => {
+            if (!library.has(message.id)) throw new PgnImportError("That game is not saved anymore.");
+            return Promise.resolve(message.id);
+          });
+          break;
+        case "game.setOrientation": {
+          if (message.gameId !== active.id) break;
+          active.orientation = message.orientation;
+          void library.setOrientation(message.gameId, message.orientation).catch((error: unknown) => {
+            console.error("could not save the board orientation", error);
+          });
+          broadcast({ type: "game.orientation", gameId: message.gameId, orientation: message.orientation });
+          break;
+        }
       }
     });
     send(socket, {
       type: "hello",
       clientId,
-      game: { id: board.gameId, pgn },
-      board: board.state,
-      chat: room.state,
+      ...openGameMessage(),
       settings: settings.current,
+      games: library.list(),
     });
   });
 
   await new Promise<void>((resolve) => http.listen(options.port, options.host, resolve));
   const { port } = http.address() as AddressInfo;
 
-  const chat = new ClaudeChat({
+  chat = new ClaudeChat({
     sessions: new SessionStore(join(kibitzerHome(), "sessions.json")),
     cwd: claudeWorkingDirectory(),
     mcp: { url: `http://${options.host}:${port}/mcp`, token: mcpToken },
     systemPrompt: COACH_SYSTEM_PROMPT,
     ...(options.runClaudeTurn === undefined ? {} : { runTurn: options.runClaudeTurn }),
   });
-  room = new ChatRoom({
-    chat,
-    board,
-    log: chatLog,
-    initialState: savedChat,
-    model: () => settings.current.model,
-    broadcast: (event) => {
-      for (const client of clients) send(client, event);
-    },
-  });
+  active = await activate(await openLastGame(library));
 
   const allowedOrigins = new Set([
     `http://127.0.0.1:${port}`,
@@ -194,15 +281,21 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
   return {
     port,
-    board,
+    get board() {
+      return active.board;
+    },
     chat,
-    room,
+    get room() {
+      return active.room;
+    },
+    library,
     close: async () => {
-      await room.close();
+      await switching;
+      await active.room.close();
       for (const client of clients) client.terminate();
       wss.close();
       await new Promise<void>((resolve) => http.close(() => resolve()));
-      await chatLog.flush();
+      await active.log.flush();
       engines.close();
     },
   };

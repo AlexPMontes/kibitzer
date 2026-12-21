@@ -111,7 +111,7 @@ try {
   check(server.board.state.arrows.length === 0, "no arrows left on the board");
 
   // The user moves the board themselves, like with the arrow keys, before asking.
-  client.send({ type: "board.navigate", ply: 31, seq: 1 });
+  client.send({ type: "board.navigate", gameId: "sample", ply: 31, seq: 1 });
   await nextOfType("board.state");
   const san31 = game.plies[30]!.san;
   const t3 = await turn("3. follows the user's navigation", "Which move is on the board right now? Just the move.");

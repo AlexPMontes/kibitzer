@@ -40,6 +40,7 @@ export interface ChatRoomOptions {
 }
 
 const BUSY_REASON = "Claude is still answering. Wait or stop it first.";
+const CLOSED_REASON = "This game is no longer open.";
 
 /**
  * The chat of one game: forwards the user's messages to Claude, turns Claude's stream into chat
@@ -49,7 +50,8 @@ export class ChatRoom {
   readonly #options: ChatRoomOptions;
   #state: ChatState;
   #resetting = false;
-  /** Settles when the reply in progress has ended and its last event was emitted. */
+  #closed = false;
+  /** Settles when the reply (or reset) in progress has ended and its last event was emitted. */
   #turn: Promise<void> = Promise.resolve();
 
   constructor(options: ChatRoomOptions) {
@@ -65,6 +67,7 @@ export class ChatRoom {
   send(text: string): string | null {
     const { chat, board, model } = this.#options;
     const gameId = board.gameId;
+    if (this.#closed) return CLOSED_REASON;
     if (chat.isBusy(gameId) || this.#resetting) return BUSY_REASON;
 
     const prompt = `${boardContext(board)}\n${MOVE_MARKER_REMINDER}\n\n${text}`;
@@ -85,21 +88,30 @@ export class ChatRoom {
   /** Starts a new Claude conversation for this game with an empty transcript. */
   async newConversation(): Promise<string | null> {
     const { chat, board, log } = this.#options;
+    if (this.#closed) return CLOSED_REASON;
     if (chat.isBusy(board.gameId) || this.#resetting) return BUSY_REASON;
     this.#resetting = true;
-    try {
-      await chat.resetSession(board.gameId);
-      await log.reset();
-      this.#state = EMPTY_CHAT;
-      this.#options.broadcast({ type: "chat.reset" });
-    } finally {
-      this.#resetting = false;
-    }
+    const reset = (async () => {
+      try {
+        await chat.resetSession(board.gameId);
+        await log.reset();
+        this.#state = EMPTY_CHAT;
+        this.#options.broadcast({ type: "chat.reset" });
+      } finally {
+        this.#resetting = false;
+      }
+    })();
+    this.#turn = reset.catch(() => undefined);
+    await reset;
     return null;
   }
 
-  /** Stops any reply in progress and waits until it has ended. */
+  /**
+   * Stops any reply in progress and waits until it has ended (its last events are still
+   * broadcast). Afterwards the room accepts no more messages.
+   */
   async close(): Promise<void> {
+    this.#closed = true;
     this.cancel();
     await this.#turn;
   }

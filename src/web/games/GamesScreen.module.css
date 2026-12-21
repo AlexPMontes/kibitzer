@@ -1,0 +1,173 @@
+.screen {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 2.5rem 1rem 4rem;
+}
+
+.top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 1.5rem;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.back {
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.back:hover {
+  color: var(--text);
+}
+
+.paste {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1rem;
+  background: var(--surface-1);
+  border-radius: 6px;
+}
+
+.label {
+  font-weight: 600;
+}
+
+.textarea {
+  resize: vertical;
+  min-height: 8rem;
+  padding: 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font: 0.85rem/1.45 ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+.textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.error {
+  margin: 0;
+  padding: 0.5rem 0.7rem;
+  border-left: 3px solid #c0504d;
+  background: rgba(192, 80, 77, 0.12);
+  font-size: 0.9rem;
+}
+
+.analyse {
+  align-self: flex-end;
+  padding: 0.55rem 1.4rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.analyse:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.recent {
+  margin-top: 2rem;
+}
+
+.subtitle {
+  margin: 0 0 0.6rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface-1);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.game {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.15rem 1rem;
+  width: 100%;
+  padding: 0.7rem 1rem;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.game:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.game:disabled {
+  cursor: default;
+}
+
+.current {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.players {
+  font-weight: 600;
+}
+
+.vs {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.tag {
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 3px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.result {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.details {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}

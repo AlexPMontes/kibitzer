@@ -98,3 +98,22 @@ Findings:
 In Phase 0, Claude suggested 9...Qb4 from its own judgment. Now it evaluates the position first
 and answers 9...a5 (+2.52, the engine's best), 9...Na6 (+2.81) and 9...a6 (+2.79), and it
 locates Black's biggest mistake (9...b5, from +2.52 to +4.45) from engine numbers.
+
+## Step 4: paste your own game (2026-12-21)
+
+- Games screen: paste a PGN and press Analyse, or reopen a recent game. It is the first screen
+  until the user has a game of their own; afterwards Kibitzer opens the last game.
+- Import errors name the problem: `Move 3 for White, “Ke3”, is not legal (after 2...Nc6).`,
+  `Could not read the PGN on line 2, near “Kf9”.`, several games, no moves, too long.
+- Games live in `~/.kibitzer/games/` (`<id>.pgn`, mode 0600, plus `index.json`). The id is a hash
+  of the normalized PGN, so pasting the same game again reopens it. The sample game stays in the
+  list as an example and is never written.
+- One game open at a time, shared by every tab. Opening another game stops Claude's reply about
+  the previous one first; each game keeps its own Claude session and transcript
+  (`chats/<id>.jsonl`). Navigation messages carry the game id, so a late one cannot move the new
+  game's board.
+- Flip the board with the button or `F`; remembered per game and shared by every tab.
+- Tests no longer touch the real `~/.kibitzer` (a setup file points `KIBITZER_HOME` at a temp dir).
+- 97 tests. `npm run e2e:games` (1 Sonnet message): after pasting a game, Claude read it with
+  `get_game_context`, named its players and moved the board to its final move; no mention of the
+  sample game.

@@ -37,13 +37,52 @@ export type BoardState = z.infer<typeof BoardState>;
 export const BoardOrigin = z.object({ clientId: z.string(), seq: z.number().int() });
 export type BoardOrigin = z.infer<typeof BoardOrigin>;
 
+/** Which side is at the bottom of the board. Remembered per game. */
+export const Orientation = z.enum(["white", "black"]);
+export type Orientation = z.infer<typeof Orientation>;
+
+/** Game ids are hex hashes of the PGN (or "sample"); they also name files, so keep them plain. */
+export const GameId = z.string().regex(/^[a-z0-9]{1,64}$/);
+
+/** A saved game as shown in the recent games list. */
+export const GameSummary = z.object({
+  id: GameId,
+  white: z.string(),
+  black: z.string(),
+  result: z.string(),
+  /** As in the PGN, e.g. "2024.03.15"; empty if unknown. */
+  date: z.string(),
+  event: z.string(),
+  plies: z.number().int().min(0),
+  /** Epoch ms of the last time the game was opened. */
+  openedAt: z.number(),
+});
+export type GameSummary = z.infer<typeof GameSummary>;
+
+/** The game every tab is showing, with everything needed to display it. */
+export const OpenGame = z.object({
+  game: z.object({ id: GameId, pgn: z.string(), orientation: Orientation }),
+  board: BoardState,
+  chat: ChatState,
+});
+export type OpenGame = z.infer<typeof OpenGame>;
+
+/** Longest PGN accepted: far above any real game, below the WebSocket message limit. */
+export const MAX_PGN_MESSAGE_LENGTH = 60_000;
+
 export const ClientMessage = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("board.navigate"), ply: z.number().int(), seq: z.number().int() }),
+  /** `gameId` lets the server drop navigations meant for a game that is no longer open. */
+  z.object({ type: z.literal("board.navigate"), gameId: GameId, ply: z.number().int(), seq: z.number().int() }),
   z.object({ type: z.literal("chat.send"), text: z.string().trim().min(1).max(MAX_CHAT_MESSAGE_LENGTH) }),
   z.object({ type: z.literal("chat.cancel") }),
   /** Start a new conversation with Claude for this game. */
   z.object({ type: z.literal("chat.new") }),
   z.object({ type: z.literal("settings.setModel"), model: ChatModel }),
+  /** Save a pasted game (if new) and open it in every tab. */
+  z.object({ type: z.literal("game.import"), pgn: z.string() }),
+  /** Open a saved game in every tab. */
+  z.object({ type: z.literal("game.open"), id: GameId }),
+  z.object({ type: z.literal("game.setOrientation"), gameId: GameId, orientation: Orientation }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessage>;
 
@@ -51,11 +90,16 @@ export const ServerMessage = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("hello"),
     clientId: z.string(),
-    game: z.object({ id: z.string(), pgn: z.string() }),
-    board: BoardState,
-    chat: ChatState,
+    ...OpenGame.shape,
     settings: z.object({ model: ChatModel }),
+    games: z.array(GameSummary),
   }),
+  /** Another game was opened (by this tab or another one): every tab switches to it. */
+  z.object({ type: z.literal("game.opened"), ...OpenGame.shape }),
+  z.object({ type: z.literal("games.list"), games: z.array(GameSummary) }),
+  z.object({ type: z.literal("game.orientation"), gameId: GameId, orientation: Orientation }),
+  /** Sent only to the client whose game.import or game.open failed. */
+  z.object({ type: z.literal("game.rejected"), reason: z.string() }),
   z.object({ type: z.literal("settings.state"), settings: z.object({ model: ChatModel }) }),
   z.object({
     type: z.literal("board.state"),
