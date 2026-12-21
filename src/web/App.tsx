@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { fenAtPly, type Game } from "../shared/game.ts";
 import { Board } from "./board/Board.tsx";
 import { MoveList } from "./board/MoveList.tsx";
+import { Chat } from "./chat/Chat.tsx";
 import { useAppStore, type ConnectionStatus } from "./store.ts";
 import styles from "./App.module.css";
 
@@ -22,10 +23,10 @@ export function App() {
   const game = useAppStore((state) => state.game);
   const status = useAppStore((state) => state.status);
   if (!game) return <p className={styles.loading}>Kibitzer · {STATUS_LABEL[status]}</p>;
-  return <AnalysisView game={game} status={status} />;
+  return <AnalysisView game={game} />;
 }
 
-function AnalysisView({ game, status }: { game: Game; status: ConnectionStatus }) {
+function AnalysisView({ game }: { game: Game }) {
   const ply = useAppStore((state) => state.board.ply);
   const goTo = useAppStore((state) => state.navigate);
 
@@ -83,10 +84,7 @@ function AnalysisView({ game, status }: { game: Game; status: ConnectionStatus }
         </nav>
       </section>
 
-      <section className={styles.chatPanel}>
-        <div className={styles.chatHeader}>Claude Code · not connected yet · server {STATUS_LABEL[status]}</div>
-        <p className={styles.placeholder}>The chat arrives in step 5.</p>
-      </section>
+      <Chat game={game} />
     </div>
   );
 }

@@ -7,7 +7,9 @@ import { parsePgn } from "../shared/game.ts";
 import { ClientMessage, type ServerMessage } from "../shared/protocol.ts";
 import { SAMPLE_PGN } from "../shared/samplePgn.ts";
 import { BoardStore } from "./boardStore.ts";
+import { ChatRoom } from "./chatRoom.ts";
 import { ClaudeChat } from "./claude/chat.ts";
+import type { runClaudeTurn } from "./claude/runTurn.ts";
 import { SessionStore } from "./claude/sessionStore.ts";
 import { COACH_SYSTEM_PROMPT } from "./claude/systemPrompt.ts";
 import { createMcpRequestHandler } from "./mcp/http.ts";
@@ -25,6 +27,8 @@ export interface ServerOptions {
   readonly extraAllowedOrigins?: readonly string[];
   /** Claude model alias or name; defaults to the account's default model. */
   readonly model?: string;
+  /** Replaces the real `claude` process in tests. */
+  readonly runClaudeTurn?: typeof runClaudeTurn;
 }
 
 export interface RunningServer {
@@ -74,6 +78,9 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     res.end("Not found");
   });
 
+  // Created once the port is known (Claude needs the MCP URL); no client connects before that.
+  let room!: ChatRoom;
+
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
   const clients = new Set<WebSocket>();
 
@@ -102,9 +109,23 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         case "board.navigate":
           board.navigate(message.ply, { clientId, seq: message.seq });
           break;
+        case "chat.send": {
+          const rejection = room.send(message.text);
+          if (rejection) send(socket, { type: "chat.rejected", reason: rejection });
+          break;
+        }
+        case "chat.cancel":
+          room.cancel();
+          break;
       }
     });
-    send(socket, { type: "hello", clientId, game: { id: board.gameId, pgn }, board: board.state });
+    send(socket, {
+      type: "hello",
+      clientId,
+      game: { id: board.gameId, pgn },
+      board: board.state,
+      chat: room.state,
+    });
   });
 
   await new Promise<void>((resolve) => http.listen(options.port, options.host, resolve));
@@ -116,6 +137,10 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     mcp: { url: `http://${options.host}:${port}/mcp`, token: mcpToken },
     systemPrompt: COACH_SYSTEM_PROMPT,
     ...(options.model === undefined ? {} : { model: options.model }),
+    ...(options.runClaudeTurn === undefined ? {} : { runTurn: options.runClaudeTurn }),
+  });
+  room = new ChatRoom(chat, board, (event) => {
+    for (const client of clients) send(client, event);
   });
 
   const allowedOrigins = new Set([

@@ -186,3 +186,14 @@ describe("ClaudeChat", () => {
     expect(outcome).toMatchObject({ status: "failed", error: "Not logged in · Please run /login" });
   });
 });
+
+describe("ClaudeChat cancellation before Claude starts", () => {
+  it("does not start Claude when cancelled while the turn is being prepared", async () => {
+    const fake = fakeClaude([]);
+    const chat = makeChat(fake.runTurn);
+    const pending = chat.send("game-1", "hi", () => {});
+    chat.cancel("game-1");
+    expect(await pending).toMatchObject({ status: "cancelled" });
+    expect(fake.calls).toHaveLength(0);
+  });
+});

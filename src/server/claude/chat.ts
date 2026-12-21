@@ -123,6 +123,9 @@ export class ClaudeChat {
     onEvent: (event: ClaudeStreamEvent) => void,
   ): Promise<Attempt> {
     const { model, executable } = this.#options;
+    const empty = { sawInit: false, forwardedOutput: false, result: null, deltas: "", stderr: "" };
+    // Cancelled while preparing the turn: don't start Claude at all.
+    if (signal.aborted) return { ...empty, exitCode: null, spawnError: null };
     let sawInit = false;
     let forwardedOutput = false;
     let result: Attempt["result"] = null;

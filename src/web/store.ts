@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { applyChatEvent, EMPTY_CHAT, type ChatState } from "../shared/chat.ts";
 import { clampPly, parsePgn, type Game } from "../shared/game.ts";
 import { ServerMessage, type ClientMessage } from "../shared/protocol.ts";
 import { applyLocalNavigate, applyServerState, INITIAL_LOCAL_BOARD, type LocalBoard } from "./sync.ts";
@@ -10,7 +11,12 @@ interface AppState {
   readonly clientId: string | null;
   readonly game: Game | null;
   readonly board: LocalBoard;
+  readonly chat: ChatState;
+  /** Last reason the server refused a chat message, shown until the next send. */
+  readonly chatNotice: string | null;
   navigate(ply: number): void;
+  sendChat(text: string): boolean;
+  cancelChat(): void;
 }
 
 const RECONNECT_DELAY_MS = 1_000;
@@ -25,6 +31,18 @@ export const useAppStore = create<AppState>()((set, get) => ({
   clientId: null,
   game: null,
   board: INITIAL_LOCAL_BOARD,
+  chat: EMPTY_CHAT,
+  chatNotice: null,
+  sendChat(text) {
+    const trimmed = text.trim();
+    if (trimmed === "" || get().status !== "open") return false;
+    set({ chatNotice: null });
+    sendMessage({ type: "chat.send", text: trimmed });
+    return true;
+  },
+  cancelChat() {
+    sendMessage({ type: "chat.cancel" });
+  },
   navigate(ply) {
     const { game, board, status } = get();
     if (!game || status !== "open") return;
@@ -55,6 +73,7 @@ function handleMessage(data: unknown): void {
         clientId: message.clientId,
         game: parsePgn(message.game.pgn),
         board: { ...INITIAL_LOCAL_BOARD, ply: message.board.ply },
+        chat: message.chat,
       });
       break;
     case "board.state": {
@@ -65,6 +84,11 @@ function handleMessage(data: unknown): void {
       });
       break;
     }
+    case "chat.rejected":
+      useAppStore.setState({ chatNotice: message.reason });
+      break;
+    default:
+      useAppStore.setState((state) => ({ chat: applyChatEvent(state.chat, message) }));
   }
 }
 

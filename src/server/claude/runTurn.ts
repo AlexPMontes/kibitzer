@@ -45,7 +45,9 @@ export function runClaudeTurn(options: RunTurnOptions): Promise<RunTurnResult> {
       child.kill("SIGTERM");
       setTimeout(() => child.kill("SIGKILL"), FORCE_KILL_AFTER_MS).unref();
     };
-    options.signal?.addEventListener("abort", abort, { once: true });
+    // Stop pressed before the process existed: stop it right away.
+    if (options.signal?.aborted) abort();
+    else options.signal?.addEventListener("abort", abort, { once: true });
 
     child.on("error", reject);
     child.on("close", (exitCode) => {
