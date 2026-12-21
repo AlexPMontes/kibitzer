@@ -69,7 +69,7 @@ beforeEach(async () => {
       for (const l of STREAM) for (const event of parseStreamLine(l)) options.onEvent(event);
       resolve({ exitCode: 0, stderr: "" });
     });
-  server = await startServer({ host: "127.0.0.1", port: 0, runClaudeTurn });
+  server = await startServer({ host: "127.0.0.1", port: 0, runClaudeTurn, analyseGames: false });
   url = `ws://127.0.0.1:${server.port}/ws`;
 });
 
@@ -176,7 +176,7 @@ const argAfter = (args: readonly string[], flag: string) => args[args.indexOf(fl
 
 async function restart(): Promise<void> {
   await server.close();
-  server = await startServer({ host: "127.0.0.1", port: 0, runClaudeTurn });
+  server = await startServer({ host: "127.0.0.1", port: 0, runClaudeTurn, analyseGames: false });
   url = `ws://127.0.0.1:${server.port}/ws`;
 }
 

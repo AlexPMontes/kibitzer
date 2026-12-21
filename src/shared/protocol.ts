@@ -59,11 +59,38 @@ export const GameSummary = z.object({
 });
 export type GameSummary = z.infer<typeof GameSummary>;
 
+/** An engine evaluation from White's point of view (see shared/classify.ts). */
+export const Evaluation = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("cp"), cp: z.number().int() }),
+  z.object({ kind: z.literal("mate"), moves: z.number().int() }),
+  z.object({ kind: z.literal("over"), winner: z.enum(["white", "black"]).nullable() }),
+]);
+
+/** Stockfish's verdict on one position of the game. */
+export const PositionAnalysis = z.object({
+  eval: Evaluation,
+  /** Best move in UCI ("e2e4"); null when the game is over in this position. */
+  best: z.string().nullable(),
+  /** Start of the best line in UCI, beginning with `best`. */
+  pv: z.array(z.string()),
+});
+export type PositionAnalysis = z.infer<typeof PositionAnalysis>;
+
+/** The whole-game analysis: one entry per ply (0 = start position), null until analysed. */
+export const AnalysisState = z.object({
+  nodes: z.number().int(),
+  positions: z.array(PositionAnalysis.nullable()),
+  /** Why the analysis stopped before the end, if it did. */
+  failed: z.string().nullable(),
+});
+export type AnalysisState = z.infer<typeof AnalysisState>;
+
 /** The game every tab is showing, with everything needed to display it. */
 export const OpenGame = z.object({
   game: z.object({ id: GameId, pgn: z.string(), orientation: Orientation }),
   board: BoardState,
   chat: ChatState,
+  analysis: AnalysisState,
 });
 export type OpenGame = z.infer<typeof OpenGame>;
 
@@ -98,6 +125,9 @@ export const ServerMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("game.opened"), ...OpenGame.shape }),
   z.object({ type: z.literal("games.list"), games: z.array(GameSummary) }),
   z.object({ type: z.literal("game.orientation"), gameId: GameId, orientation: Orientation }),
+  /** One more position of the open game was analysed. */
+  z.object({ type: z.literal("analysis.position"), gameId: GameId, ply: z.number().int().min(0), position: PositionAnalysis }),
+  z.object({ type: z.literal("analysis.failed"), gameId: GameId, reason: z.string() }),
   /** Sent only to the client whose game.import or game.open failed. */
   z.object({ type: z.literal("game.rejected"), reason: z.string() }),
   z.object({ type: z.literal("settings.state"), settings: z.object({ model: ChatModel }) }),

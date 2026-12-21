@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 import { EngineAbortedError, UciEngine, type UciSearchOptions, type UciSearchResult } from "./uci.ts";
 
@@ -6,8 +7,11 @@ export const BUNDLED_ENGINE_PATH = fileURLToPath(
   new URL("../../../vendor/stockfish/stockfish-19-lite-single.js", import.meta.url),
 );
 
-/** Two engines: game analysis (step 5) can use both while Claude's searches jump the queue. */
-export const DEFAULT_POOL_SIZE = 2;
+/**
+ * Two engines, so the game analysis goes twice as fast, but one on machines with two threads or
+ * fewer, to leave the rest of the computer responsive. Claude's searches jump the queue.
+ */
+export const DEFAULT_POOL_SIZE = availableParallelism() > 2 ? 2 : 1;
 export const DEFAULT_HASH_MB = 16;
 
 /**

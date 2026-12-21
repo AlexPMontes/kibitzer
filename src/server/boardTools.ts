@@ -1,7 +1,8 @@
 import { Chess } from "chess.js";
 import { clampPly, fenAtPly, moveLabel } from "../shared/game.ts";
 import type { BoardStore } from "./boardStore.ts";
-import { evaluatePosition, numberedLine, playMoves } from "./engine/evaluate.ts";
+import type { PositionAnalysis } from "../shared/protocol.ts";
+import { EVALUATE_NODES, evaluatePosition, numberedLine, playMoves, presentLines } from "./engine/evaluate.ts";
 import type { EnginePool } from "./engine/pool.ts";
 import type { ChessToolHandlers, PositionInfo, PositionInput } from "./mcp/tools.ts";
 
@@ -54,6 +55,11 @@ export interface EngineAccess {
   readonly pool: EnginePool;
   /** Overrides the node budget (tests use a small one). */
   readonly nodes?: number;
+  /**
+   * The game analysis's result for a position, if it has one. It was searched exactly as
+   * evaluate_position would (same budget, one line), so it is reused instead of searching again.
+   */
+  readonly known?: (fen: string) => PositionAnalysis | null;
 }
 
 interface ResolvedPosition {
@@ -94,6 +100,11 @@ export function createBoardToolHandlers(board: BoardStore, engine: EngineAccess)
   return {
     async evaluatePosition(input) {
       const position = resolvePosition(board, input);
+      const known = (input.lines ?? 1) === 1 ? engine.known?.(position.fen) : null;
+      if (known && known.eval.kind !== "over") {
+        const lines = [{ evaluation: known.eval, pv: known.pv }];
+        return { position: position.description, ...presentLines(position.fen, lines, engine.nodes ?? EVALUATE_NODES) };
+      }
       const evaluation = await evaluatePosition(engine.pool, position.fen, {
         lines: input.lines ?? 1,
         ...(engine.nodes === undefined ? {} : { nodes: engine.nodes }),

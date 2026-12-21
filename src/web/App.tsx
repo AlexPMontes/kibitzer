@@ -29,6 +29,24 @@ export function App() {
   return <AnalysisView game={game} />;
 }
 
+/** "Stockfish · 23/61" while the game is being analysed; nothing once it is done. */
+function AnalysisProgress() {
+  const analysis = useAppStore((state) => state.analysis);
+  if (!analysis) return null;
+  const total = analysis.positions.length;
+  const done = analysis.positions.filter((position) => position !== null).length;
+  if (analysis.failed) {
+    return <div className={styles.analysis} title={analysis.failed}>Stockfish stopped at {done}/{total}</div>;
+  }
+  if (done === total) return null;
+  return (
+    <div className={styles.analysis} role="status">
+      <span className={styles.analysisBar} style={{ width: `${(100 * done) / total}%` }} />
+      <span>Stockfish is analysing the game · {done}/{total}</span>
+    </div>
+  );
+}
+
 function AnalysisView({ game }: { game: Game }) {
   const ply = useAppStore((state) => state.board.ply);
   const arrows = useAppStore((state) => state.board.arrows);
@@ -87,6 +105,7 @@ function AnalysisView({ game }: { game: Game }) {
           <div className={styles.players}>
             {white} <span className={styles.vs}>vs</span> {black}
           </div>
+          <AnalysisProgress />
           <div className={styles.meta}>
             {[game.headers.Event, game.headers.Date, game.headers.Result]
               .filter((value) => value && !/^[?.*]+$/.test(value))

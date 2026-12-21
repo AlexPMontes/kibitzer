@@ -83,3 +83,26 @@
   padding: 2rem;
   color: var(--text-muted);
 }
+
+.analysis {
+  position: relative;
+  margin-top: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 3px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  overflow: hidden;
+}
+
+.analysisBar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgba(61, 111, 168, 0.25);
+  transition: width 0.3s ease;
+  z-index: 0;
+}
+
+.analysis > :not(.analysisBar) {
+  position: relative;
+}

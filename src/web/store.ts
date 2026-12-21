@@ -4,6 +4,7 @@ import { clampPly, parsePgn, type Game } from "../shared/game.ts";
 import {
   DEFAULT_CHAT_MODEL,
   ServerMessage,
+  type AnalysisState,
   type ChatModel,
   type ClientMessage,
   type GameSummary,
@@ -24,6 +25,8 @@ interface AppState {
   readonly gameId: string | null;
   readonly game: Game | null;
   readonly orientation: Orientation;
+  /** Stockfish's analysis of the open game, filling in as it runs. */
+  readonly analysis: AnalysisState | null;
   /** Saved games, most recently opened first. */
   readonly games: readonly GameSummary[];
   /** This tab asked to open a game and is waiting for it. */
@@ -61,6 +64,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   gameId: null,
   game: null,
   orientation: "white",
+  analysis: null,
   games: [],
   opening: false,
   gameNotice: null,
@@ -124,6 +128,7 @@ function openGameState(open: OpenGame) {
     orientation: open.game.orientation,
     board: { ...INITIAL_LOCAL_BOARD, ply: open.board.ply, arrows: open.board.arrows },
     chat: open.chat,
+    analysis: open.analysis,
   };
 }
 
@@ -164,6 +169,19 @@ function handleMessage(data: unknown): void {
         screen: opening ? "analysis" : screen,
         opening: false,
       });
+      break;
+    }
+    case "analysis.position": {
+      const { analysis, gameId } = useAppStore.getState();
+      if (!analysis || message.gameId !== gameId) break;
+      const positions = [...analysis.positions];
+      positions[message.ply] = message.position;
+      useAppStore.setState({ analysis: { ...analysis, positions } });
+      break;
+    }
+    case "analysis.failed": {
+      const { analysis, gameId } = useAppStore.getState();
+      if (analysis && message.gameId === gameId) useAppStore.setState({ analysis: { ...analysis, failed: message.reason } });
       break;
     }
     case "games.list":

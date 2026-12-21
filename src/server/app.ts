@@ -13,6 +13,8 @@ import {
 } from "../shared/protocol.ts";
 import { BoardStore } from "./boardStore.ts";
 import { createBoardToolHandlers } from "./boardTools.ts";
+import { GameAnalysis } from "./analysis/gameAnalysis.ts";
+import { EVALUATE_NODES } from "./engine/evaluate.ts";
 import { DEFAULT_HASH_MB, DEFAULT_POOL_SIZE, EnginePool } from "./engine/pool.ts";
 import { ChatLog } from "./chatLog.ts";
 import { ChatRoom } from "./chatRoom.ts";
@@ -38,8 +40,10 @@ export interface ServerOptions {
   readonly extraAllowedOrigins?: readonly string[];
   /** Model to start with when the user has not picked one yet (default: Sonnet). */
   readonly model?: ChatModel;
-  /** Node budget for evaluate_position (tests use a small one). */
+  /** Node budget for evaluate_position and the game analysis (tests use a small one). */
   readonly engineNodes?: number;
+  /** Analyse every position of the open game in the background (default: true). */
+  readonly analyseGames?: boolean;
   /** Replaces the real `claude` process in tests. */
   readonly runClaudeTurn?: typeof runClaudeTurn;
 }
@@ -51,6 +55,8 @@ export interface RunningServer {
   readonly chat: ClaudeChat;
   /** Chat of the open game. */
   readonly room: ChatRoom;
+  /** Stockfish's analysis of the open game. */
+  readonly analysis: GameAnalysis;
   readonly library: GameLibrary;
   close(): Promise<void>;
 }
@@ -63,6 +69,7 @@ interface ActiveGame {
   readonly board: BoardStore;
   readonly log: ChatLog;
   readonly room: ChatRoom;
+  readonly analysis: GameAnalysis;
   readonly unsubscribe: () => void;
 }
 
@@ -88,7 +95,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   });
   const library = await GameLibrary.load(join(kibitzerHome(), "games"));
 
-  // Engines start on first use, so a server nobody asks about never runs Stockfish.
+  const engineNodes = options.engineNodes ?? EVALUATE_NODES;
+  // Engines start on first use (the analysis of the open game, or Claude's first question).
   const engines = new EnginePool({ size: DEFAULT_POOL_SIZE, hashMb: DEFAULT_HASH_MB });
 
   // Only the Claude process we launch gets this token (through its --mcp-config file).
@@ -99,7 +107,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       createChessMcpServer(
         createBoardToolHandlers(active.board, {
           pool: engines,
-          ...(options.engineNodes === undefined ? {} : { nodes: options.engineNodes }),
+          nodes: engineNodes,
+          known: (fen) => active.analysis.lookup(fen),
         }),
       ),
   });
@@ -143,14 +152,27 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       broadcast,
     });
     const unsubscribe = board.subscribe((state, origin) => broadcast({ type: "board.state", board: state, origin }));
-    return { id: loaded.id, pgn: loaded.pgn, orientation: loaded.orientation, board, log, room, unsubscribe };
+    const analysis = await GameAnalysis.load({
+      game: loaded.game,
+      pool: engines,
+      nodes: engineNodes,
+      file: join(kibitzerHome(), "analysis", `${loaded.id}.json`),
+      onPosition: (ply, position) => broadcast({ type: "analysis.position", gameId: loaded.id, ply, position }),
+      onFailed: (reason) => broadcast({ type: "analysis.failed", gameId: loaded.id, reason }),
+    });
+    return { id: loaded.id, pgn: loaded.pgn, orientation: loaded.orientation, board, log, room, analysis, unsubscribe };
   }
 
   const openGameMessage = (): OpenGame => ({
     game: { id: active.id, pgn: active.pgn, orientation: active.orientation },
     board: active.board.state,
     chat: active.room.state,
+    analysis: active.analysis.state,
   });
+
+  const startAnalysis = () => {
+    if (options.analyseGames ?? true) active.analysis.start();
+  };
 
   // Opening games one after another keeps a single game open at any time.
   let switching: Promise<void> = Promise.resolve();
@@ -168,11 +190,14 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         const previous = active;
         // The previous game's last chat events reach the tabs before the switch.
         await previous.room.close();
+        await previous.analysis.stop();
         previous.unsubscribe();
         await previous.log.flush();
         active = await activate(loaded);
         broadcast({ type: "game.opened", ...openGameMessage() });
         broadcast({ type: "games.list", games: library.list() });
+        // Started after the tabs know the game, so its positions never arrive before it.
+        startAnalysis();
       } catch (error) {
         if (!(error instanceof PgnImportError)) console.error("could not open a game", error);
         const reason = error instanceof PgnImportError ? error.message : "Could not open that game.";
@@ -261,6 +286,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     ...(options.runClaudeTurn === undefined ? {} : { runTurn: options.runClaudeTurn }),
   });
   active = await activate(await openLastGame(library));
+  startAnalysis();
 
   const allowedOrigins = new Set([
     `http://127.0.0.1:${port}`,
@@ -288,10 +314,14 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     get room() {
       return active.room;
     },
+    get analysis() {
+      return active.analysis;
+    },
     library,
     close: async () => {
       await switching;
       await active.room.close();
+      await active.analysis.stop();
       for (const client of clients) client.terminate();
       wss.close();
       await new Promise<void>((resolve) => http.close(() => resolve()));

@@ -162,3 +162,25 @@ Findings:
 - Time is linear in nodes: at 1M, 0.41 s per position with 2 engines here, so a 40-move game
   (81 positions) takes ~33 s, and 3–4× that on an older laptop. Node limits give the same result
   on every machine; a slower one only waits longer.
+
+## Step 5 (part 2): whole-game analysis at 1,000,000 nodes (2026-12-21)
+
+Decision after part 1: one budget for everything, 1,000,000 nodes, the same as
+evaluate_position, so the evaluation bar, the classifications and what Claude is told come from
+the same searches. Optimizations (for example a quick first pass) only if it feels slow in use.
+
+- `GameAnalysis` queues every position of the open game in the background (Claude's searches
+  go first), streams each result over the WebSocket (`analysis.position`), and saves it to
+  `~/.kibitzer/analysis/<game id>.json` with the engine build and the budget. Reopening a game
+  reuses the file; a different engine or budget analyses again. Opening another game stops the
+  analysis, keeping what is done, and it resumes next time.
+- Game-over positions (mate, stalemate, insufficient material) are known without the engine.
+- `evaluate_position` on an analysed position, with one line, answers from the analysis. Its
+  output is identical to a fresh search (tested), in 8 ms instead of ~0.8 s. With 2–3 lines it
+  still searches, and the first line's evaluation can then differ slightly (MultiPV changes the
+  search).
+- 2 engines, or 1 on machines with 2 threads or fewer.
+- Minimal progress indicator under the game header ("Stockfish is analysing the game · 23/61");
+  the evaluation bar, graph and move marks are step 6.
+- Through the server, the author's 59-ply game took 23.3 s on the M4.
+- 115 tests (analysis tests use 20,000 nodes); the other server tests turn the analysis off.
