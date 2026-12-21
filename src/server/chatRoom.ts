@@ -17,6 +17,12 @@ export function boardContext(board: BoardStore): string {
 }
 
 /**
+ * Sent with every message. A long conversation tends to keep the style of its earlier replies
+ * over the system prompt, so the marker rule is repeated where Claude cannot miss it.
+ */
+export const MOVE_MARKER_REMINDER = "[Reminder: write every game move you mention as [[ply: SAN]].]";
+
+/**
  * The chat of one game: forwards the user's messages to Claude, turns Claude's stream into chat
  * events, keeps the transcript (in memory for now) and broadcasts every event to all tabs.
  */
@@ -41,7 +47,7 @@ export class ChatRoom {
     const gameId = this.#board.gameId;
     if (this.#chat.isBusy(gameId)) return "Claude is still answering. Wait or stop it first.";
 
-    const prompt = `${boardContext(this.#board)}\n\n${text}`;
+    const prompt = `${boardContext(this.#board)}\n${MOVE_MARKER_REMINDER}\n\n${text}`;
     const turnId = randomUUID();
     this.#emit({ type: "chat.user", id: randomUUID(), text });
     this.#emit({ type: "chat.turnStarted", id: turnId });

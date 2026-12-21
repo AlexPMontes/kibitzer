@@ -113,7 +113,8 @@ describe("chat over WebSocket", () => {
     await collectUntil(client, (m) => m.type === "chat.turnEnded");
     expect(prompts[0]).toBe(
       "[Board: the user is viewing ply 23, after 12.O-O-O. " +
-        `FEN: ${server.board.game.plies[22]!.fen}]\n\nwhy castle here?`,
+        `FEN: ${server.board.game.plies[22]!.fen}]\n` +
+        "[Reminder: write every game move you mention as [[ply: SAN]].]\n\nwhy castle here?",
     );
   });
 

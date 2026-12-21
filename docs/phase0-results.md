@@ -102,3 +102,9 @@ Notes:
 - Turn 3 shows why Stockfish matters: Claude recommended 9...Qb4 from its own judgment, labelled
   as such. Phase 1 must back those claims with the engine (`evaluate_position`, `show_variation`).
 - Longer answers take 11–16 s in total; text starts streaming much earlier.
+
+Follow-up: in the author's real conversation (12 turns from before step 7), Claude kept writing
+moves as plain bold text and ignored the new rule: a long history outweighs the system prompt.
+Replaying one question on two forks of that session (`--fork-session`): 0 markers as it was,
+10 markers (9 verified) with a one-line reminder added to every message. The reminder now goes
+right after the `[Board: …]` line.
