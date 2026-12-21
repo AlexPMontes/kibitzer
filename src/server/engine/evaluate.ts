@@ -11,6 +11,8 @@ const PV_PLIES = 8;
 export interface EvaluatedLine {
   /** From White's point of view: "+0.45", "-1.20", "#3" (White mates in 3), "#-2" (Black mates). */
   readonly eval: string;
+  /** The same in words, so the sign cannot be misread: "Black is better by 1.69". */
+  readonly verdict: string;
   /** The line in SAN with move numbers, e.g. "9...Nbd7 10.Bxf6 Nxf6". */
   readonly moves: string;
 }
@@ -19,6 +21,8 @@ export type PositionEvaluation =
   | {
       readonly fen: string;
       readonly sideToMove: "white" | "black";
+      /** How to read the lines: their order and the sign convention. */
+      readonly note: string;
       readonly lines: readonly EvaluatedLine[];
       readonly engine: string;
     }
@@ -30,6 +34,18 @@ export function formatScore(score: UciScore, sideToMove: "w" | "b"): string {
   if (score.type === "mate") return `#${sign * score.value}`;
   const pawns = (sign * score.value) / 100;
   return `${pawns >= 0 ? "+" : ""}${pawns.toFixed(2)}`;
+}
+
+/** Score from the side to move → who is better, in words ("Black is better by 1.69"). */
+export function describeScore(score: UciScore, sideToMove: "w" | "b"): string {
+  const whiteScore = sideToMove === "w" ? score.value : -score.value;
+  const leader = whiteScore > 0 ? "White" : "Black";
+  if (score.type === "mate") {
+    // Mate 0 only happens in a mated position, which never reaches the engine.
+    return `${leader} mates in ${Math.abs(whiteScore)}`;
+  }
+  if (whiteScore === 0) return "Equal";
+  return `${leader} is better by ${(Math.abs(whiteScore) / 100).toFixed(2)}`;
 }
 
 /**
@@ -104,11 +120,16 @@ export async function evaluatePosition(
     ...(options.signal ? { signal: options.signal } : {}),
   });
   const turn = chess.turn();
+  const side = turn === "w" ? "White" : "Black";
   return {
     fen,
     sideToMove: turn === "w" ? "white" : "black",
+    note:
+      `Lines are sorted best first for ${side}, the side to move. ` +
+      "eval is from White's point of view: positive is good for White, negative is good for Black.",
     lines: result.lines.map((line) => ({
       eval: formatScore(line.score, turn),
+      verdict: describeScore(line.score, turn),
       moves: numberedLine(fen, line.pv.slice(0, PV_PLIES)),
     })),
     engine: `Stockfish 19 lite, ${nodes.toLocaleString("en-US")} nodes`,

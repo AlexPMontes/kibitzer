@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatScore, numberedLine, playMoves } from "./evaluate.ts";
+import { describeScore, formatScore, numberedLine, playMoves } from "./evaluate.ts";
 import { parseInfoLine } from "./uci.ts";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -26,6 +26,16 @@ describe("formatting for Claude", () => {
     expect(formatScore({ type: "cp", value: 0 }, "b")).toBe("+0.00");
     expect(formatScore({ type: "mate", value: 2 }, "w")).toBe("#2");
     expect(formatScore({ type: "mate", value: 2 }, "b")).toBe("#-2");
+  });
+
+  it("says in words who is better, so a negative number cannot be misread", () => {
+    expect(describeScore({ type: "cp", value: 169 }, "b")).toBe("Black is better by 1.69");
+    expect(describeScore({ type: "cp", value: 32 }, "w")).toBe("White is better by 0.32");
+    expect(describeScore({ type: "cp", value: -5 }, "w")).toBe("Black is better by 0.05");
+    expect(describeScore({ type: "cp", value: 0 }, "b")).toBe("Equal");
+    expect(describeScore({ type: "mate", value: 2 }, "w")).toBe("White mates in 2");
+    expect(describeScore({ type: "mate", value: 3 }, "b")).toBe("Black mates in 3");
+    expect(describeScore({ type: "mate", value: -1 }, "b")).toBe("White mates in 1");
   });
 
   it("numbers lines that start with either colour, from UCI or SAN", () => {

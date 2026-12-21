@@ -14,7 +14,11 @@ afterAll(() => pool.close());
 describe("Stockfish (vendored lite build)", () => {
   it("finds the Opera Game's mate in two", async () => {
     const evaluation = await evaluatePosition(pool, fenAfter(30), { nodes: 50_000 });
-    expect(evaluation).toMatchObject({ sideToMove: "white", lines: [{ eval: "#2" }] });
+    expect(evaluation).toMatchObject({
+      sideToMove: "white",
+      note: expect.stringContaining("best first for White"),
+      lines: [{ eval: "#2", verdict: "White mates in 2" }],
+    });
     if (!("lines" in evaluation)) throw new Error("expected lines");
     expect(evaluation.lines[0]!.moves).toMatch(/^16\.Qb8\+ Nxb8 17\.Rd8#/);
   });
