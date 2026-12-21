@@ -134,6 +134,90 @@
   font-style: italic;
 }
 
+.thinking {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pulse {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--text-muted);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.elapsed {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.context {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.models {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.model,
+.modelSelected {
+  padding: 0.15rem 0.5rem;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.model:hover {
+  color: var(--text);
+}
+
+.modelSelected {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.newChat {
+  flex: none;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.newChat:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.newChat:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .error {
   margin: 0;
   color: #e57373;

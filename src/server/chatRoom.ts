@@ -2,11 +2,16 @@ import { randomUUID } from "node:crypto";
 import { applyChatEvent, EMPTY_CHAT, type ChatEvent, type ChatState } from "../shared/chat.ts";
 import { fenAtPly, moveLabel } from "../shared/game.ts";
 import type { BoardStore } from "./boardStore.ts";
+import type { ChatLog } from "./chatLog.ts";
 import type { ClaudeChat } from "./claude/chat.ts";
 import type { ClaudeStreamEvent } from "./claude/stream.ts";
 import { CHESS_MCP_SERVER_NAME } from "./mcp/tools.ts";
 
 const TOOL_PREFIX = `mcp__${CHESS_MCP_SERVER_NAME}__`;
+
+function toolName(name: string): string {
+  return name.startsWith(TOOL_PREFIX) ? name.slice(TOOL_PREFIX.length) : name;
+}
 
 /** What the user is looking at, prepended to each message so Claude knows without a tool call. */
 export function boardContext(board: BoardStore): string {
@@ -22,20 +27,33 @@ export function boardContext(board: BoardStore): string {
  */
 export const MOVE_MARKER_REMINDER = "[Reminder: write every game move you mention as [[ply: SAN]].]";
 
+export interface ChatRoomOptions {
+  readonly chat: ClaudeChat;
+  readonly board: BoardStore;
+  readonly broadcast: (event: ChatEvent) => void;
+  /** Where the transcript is saved; its saved state is the room's initial state. */
+  readonly log: ChatLog;
+  readonly initialState: ChatState;
+  /** The model to use for the next message (the user's current choice). */
+  readonly model: () => string;
+}
+
+const BUSY_REASON = "Claude is still answering. Wait or stop it first.";
+
 /**
  * The chat of one game: forwards the user's messages to Claude, turns Claude's stream into chat
- * events, keeps the transcript (in memory for now) and broadcasts every event to all tabs.
+ * events, keeps the transcript (saved to disk) and broadcasts every event to all tabs.
  */
 export class ChatRoom {
-  readonly #chat: ClaudeChat;
-  readonly #board: BoardStore;
-  readonly #broadcast: (event: ChatEvent) => void;
-  #state: ChatState = EMPTY_CHAT;
+  readonly #options: ChatRoomOptions;
+  #state: ChatState;
+  #resetting = false;
+  /** Settles when the reply in progress has ended and its last event was emitted. */
+  #turn: Promise<void> = Promise.resolve();
 
-  constructor(chat: ClaudeChat, board: BoardStore, broadcast: (event: ChatEvent) => void) {
-    this.#chat = chat;
-    this.#board = board;
-    this.#broadcast = broadcast;
+  constructor(options: ChatRoomOptions) {
+    this.#options = options;
+    this.#state = options.initialState;
   }
 
   get state(): ChatState {
@@ -44,16 +62,17 @@ export class ChatRoom {
 
   /** Starts a turn. Returns a reason if the message cannot be sent now. */
   send(text: string): string | null {
-    const gameId = this.#board.gameId;
-    if (this.#chat.isBusy(gameId)) return "Claude is still answering. Wait or stop it first.";
+    const { chat, board, model } = this.#options;
+    const gameId = board.gameId;
+    if (chat.isBusy(gameId) || this.#resetting) return BUSY_REASON;
 
-    const prompt = `${boardContext(this.#board)}\n${MOVE_MARKER_REMINDER}\n\n${text}`;
+    const prompt = `${boardContext(board)}\n${MOVE_MARKER_REMINDER}\n\n${text}`;
     const turnId = randomUUID();
     this.#emit({ type: "chat.user", id: randomUUID(), text });
-    this.#emit({ type: "chat.turnStarted", id: turnId });
+    this.#emit({ type: "chat.turnStarted", id: turnId, startedAt: Date.now() });
 
-    this.#chat
-      .send(gameId, prompt, (event) => this.#onClaudeEvent(turnId, event))
+    this.#turn = chat
+      .send(gameId, prompt, (event) => this.#onClaudeEvent(turnId, event), model())
       .then(
         (outcome) => this.#emit({ type: "chat.turnEnded", id: turnId, status: outcome.status, error: outcome.error }),
         (error: unknown) =>
@@ -62,8 +81,30 @@ export class ChatRoom {
     return null;
   }
 
+  /** Starts a new Claude conversation for this game with an empty transcript. */
+  async newConversation(): Promise<string | null> {
+    const { chat, board, log } = this.#options;
+    if (chat.isBusy(board.gameId) || this.#resetting) return BUSY_REASON;
+    this.#resetting = true;
+    try {
+      await chat.resetSession(board.gameId);
+      await log.reset();
+      this.#state = EMPTY_CHAT;
+      this.#options.broadcast({ type: "chat.reset" });
+    } finally {
+      this.#resetting = false;
+    }
+    return null;
+  }
+
+  /** Stops any reply in progress and waits until it has ended. */
+  async close(): Promise<void> {
+    this.cancel();
+    await this.#turn;
+  }
+
   cancel(): void {
-    this.#chat.cancel(this.#board.gameId);
+    this.#options.chat.cancel(this.#options.board.gameId);
   }
 
   #onClaudeEvent(turnId: string, event: ClaudeStreamEvent): void {
@@ -74,12 +115,15 @@ export class ChatRoom {
       case "text_delta":
         this.#emit({ type: "chat.delta", id: turnId, text: event.text });
         break;
+      case "tool_start":
+        this.#emit({ type: "chat.tool", id: turnId, toolUseId: event.id, name: toolName(event.name), input: null });
+        break;
       case "tool_use":
         this.#emit({
           type: "chat.tool",
           id: turnId,
           toolUseId: event.id,
-          name: event.name.startsWith(TOOL_PREFIX) ? event.name.slice(TOOL_PREFIX.length) : event.name,
+          name: toolName(event.name),
           input: event.input,
         });
         break;
@@ -93,6 +137,7 @@ export class ChatRoom {
 
   #emit(event: ChatEvent): void {
     this.#state = applyChatEvent(this.#state, event);
-    this.#broadcast(event);
+    this.#options.log.append(event);
+    this.#options.broadcast(event);
   }
 }

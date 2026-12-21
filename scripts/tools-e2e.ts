@@ -19,8 +19,9 @@ import type { ServerMessage } from "../src/shared/protocol.ts";
 const home = await mkdtemp(join(tmpdir(), "kibitzer-e2e-"));
 process.env.KIBITZER_HOME = home;
 const { startServer } = await import("../src/server/app.ts");
+const { ChatModel } = await import("../src/shared/protocol.ts");
 
-const model = process.env.KZ_MODEL;
+const model = process.env.KZ_MODEL ? ChatModel.parse(process.env.KZ_MODEL) : undefined;
 const server = await startServer({ host: "127.0.0.1", port: 0, ...(model ? { model } : {}) });
 const client = new TestClient(`ws://127.0.0.1:${server.port}/ws`);
 const failures: string[] = [];
@@ -58,24 +59,29 @@ interface TurnSummary {
 async function turn(label: string, text: string): Promise<TurnSummary> {
   const started = performance.now();
   let firstToken: number | null = null;
+  let firstVisible: number | null = null;
   let reply = "";
   const tools: { name: string; input: unknown }[] = [];
   client.send({ type: "chat.send", text });
   for (;;) {
     const message = await client.next();
     if (message.type === "chat.rejected") throw new Error(`rejected: ${message.reason}`);
+    if (message.type === "chat.delta" || message.type === "chat.tool") firstVisible ??= performance.now() - started;
     if (message.type === "chat.delta") {
       firstToken ??= performance.now() - started;
       reply += message.text;
     }
-    if (message.type === "chat.tool") {
+    // Each call arrives twice: when it starts (input null) and when its input is complete.
+    if (message.type === "chat.tool" && message.input !== null) {
       tools.push({ name: message.name, input: message.input });
       allTools.push(message.name);
     }
     if (message.type === "chat.turnEnded") {
       const secs = (ms: number | null) => (ms === null ? "-" : `${(ms / 1000).toFixed(1)}s`);
       console.log(`\n=== ${label}`);
-      console.log(`  status=${message.status}  first token=${secs(firstToken)}  wall=${secs(performance.now() - started)}`);
+      console.log(
+        `  status=${message.status}  first visible=${secs(firstVisible)}  first token=${secs(firstToken)}  wall=${secs(performance.now() - started)}`,
+      );
       for (const tool of tools) console.log(`  tool: ${tool.name} ${JSON.stringify(tool.input)}`);
       if (message.error) console.log(`  error: ${message.error}`);
       console.log(`  reply: ${reply.replace(/\s+/g, " ").slice(0, 300)}`);

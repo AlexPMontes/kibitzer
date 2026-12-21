@@ -53,6 +53,14 @@ describe("parseStreamLine edge cases", () => {
     ]);
   });
 
+  it("reports a tool call as soon as it starts streaming", () => {
+    const starts = events.filter((e) => e.kind === "tool_start");
+    const uses = events.filter((e) => e.kind === "tool_use");
+    expect(starts.length).toBeGreaterThan(0);
+    expect(starts.map((e) => e.id)).toEqual(uses.map((e) => e.id));
+    expect(events.findIndex((e) => e.kind === "tool_start")).toBeLessThan(events.findIndex((e) => e.kind === "tool_use"));
+  });
+
   it("ignores blank, invalid and unknown lines", () => {
     expect(parseStreamLine("")).toEqual([]);
     expect(parseStreamLine("not json")).toEqual([]);

@@ -29,6 +29,8 @@ export const ChatMessage = z.object({
   parts: z.array(ChatPart),
   status: z.enum(["streaming", "completed", "cancelled", "failed"]),
   error: z.string().nullable(),
+  /** When the server started the reply (ms since epoch); null for user messages. */
+  startedAt: z.number().nullable(),
 });
 export type ChatMessage = z.infer<typeof ChatMessage>;
 
@@ -43,9 +45,10 @@ export const EMPTY_CHAT: ChatState = { messages: [], model: null };
 
 export const ChatEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("chat.user"), id: z.string(), text: z.string() }),
-  z.object({ type: z.literal("chat.turnStarted"), id: z.string() }),
+  z.object({ type: z.literal("chat.turnStarted"), id: z.string(), startedAt: z.number() }),
   z.object({ type: z.literal("chat.model"), model: z.string() }),
   z.object({ type: z.literal("chat.delta"), id: z.string(), text: z.string() }),
+  /** Sent when a tool call starts (input null) and again when its input is complete. */
   z.object({
     type: z.literal("chat.tool"),
     id: z.string(),
@@ -60,6 +63,8 @@ export const ChatEvent = z.discriminatedUnion("type", [
     status: TurnStatus,
     error: z.string().nullable(),
   }),
+  /** A new conversation: the transcript starts empty. */
+  z.object({ type: z.literal("chat.reset") }),
 ]);
 export type ChatEvent = z.infer<typeof ChatEvent>;
 
@@ -75,13 +80,23 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
         ...state,
         messages: [
           ...state.messages,
-          { id: event.id, role: "user", parts: [{ type: "text", text: event.text }], status: "completed", error: null },
+          {
+            id: event.id,
+            role: "user",
+            parts: [{ type: "text", text: event.text }],
+            status: "completed",
+            error: null,
+            startedAt: null,
+          },
         ],
       };
     case "chat.turnStarted":
       return {
         ...state,
-        messages: [...state.messages, { id: event.id, role: "assistant", parts: [], status: "streaming", error: null }],
+        messages: [
+          ...state.messages,
+          { id: event.id, role: "assistant", parts: [], status: "streaming", error: null, startedAt: event.startedAt },
+        ],
       };
     case "chat.model":
       return { ...state, model: event.model };
@@ -95,13 +110,18 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
         return { ...message, parts };
       });
     case "chat.tool":
-      return updateMessage(state, event.id, (message) => ({
-        ...message,
-        parts: [
-          ...message.parts,
-          { type: "tool", toolUseId: event.toolUseId, name: event.name, input: event.input, state: "running" },
-        ],
-      }));
+      return updateMessage(state, event.id, (message) => {
+        const exists = message.parts.some((part) => part.type === "tool" && part.toolUseId === event.toolUseId);
+        const parts: ChatPart[] = exists
+          ? message.parts.map((part) =>
+              part.type === "tool" && part.toolUseId === event.toolUseId ? { ...part, input: event.input } : part,
+            )
+          : [
+              ...message.parts,
+              { type: "tool", toolUseId: event.toolUseId, name: event.name, input: event.input, state: "running" },
+            ];
+        return { ...message, parts };
+      });
     case "chat.toolResult":
       return updateMessage(state, event.id, (message) => ({
         ...message,
@@ -123,6 +143,8 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
             : part,
         ),
       }));
+    case "chat.reset":
+      return EMPTY_CHAT;
   }
 }
 

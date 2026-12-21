@@ -48,3 +48,25 @@ Findings:
   In an opening position the search reaches depth 18–21 at these budgets.
 - **Size.** The lite build is 1.9 MB against 99 MB, uses a quarter of the memory, is faster per
   node and loses little for reviewing amateur games.
+
+## Step 2: chat that never looks frozen, model selector, new conversation (2026-12-21)
+
+- `--model` can change between turns of a resumed session: a session started with Haiku and
+  resumed with Sonnet reported `claude-sonnet-5-5` and remembered the earlier turn.
+- A tool chip now appears when Claude starts writing the call (`content_block_start`), and a
+  "Thinking… N s" line shows whenever a reply is running and no text is streaming.
+- Sonnet is the default model; the selector in the chat header switches to Opus from the next
+  message, and the choice is saved in `~/.kibitzer/settings.json`.
+- "New chat" starts a new Claude session for the game and empties the transcript. The transcript
+  is saved as one JSONL file of chat events per game in `~/.kibitzer/chats/` (streamed text is
+  merged into one line per text block), so a restart shows the conversation Claude remembers. A
+  reply cut off by a restart shows as interrupted.
+
+`npm run e2e:tools` with the new default (Sonnet), all checks passed, including isolation:
+
+| Turn | First thing visible | First text | Total |
+|---|---|---|---|
+| 1. Read the game, move, draw arrows | 1.3 s (tool chip) | 4.9 s | 5.7 s |
+| 2. Clear the arrows | 1.2 s (tool chip) | 1.9 s | 2.8 s |
+| 3. Which move is on the board | 1.1 s | 1.1 s | 2.1 s |
+| 4–6. Shell, file, web (refused) | 1.1 s | 1.1 s | 2.6–2.7 s |

@@ -4,11 +4,13 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
 import { parsePgn } from "../shared/game.ts";
-import { ClientMessage, type ServerMessage } from "../shared/protocol.ts";
+import { ClientMessage, DEFAULT_CHAT_MODEL, type ChatModel, type ServerMessage } from "../shared/protocol.ts";
 import { SAMPLE_PGN } from "../shared/samplePgn.ts";
 import { BoardStore } from "./boardStore.ts";
 import { createBoardToolHandlers } from "./boardTools.ts";
+import { ChatLog } from "./chatLog.ts";
 import { ChatRoom } from "./chatRoom.ts";
+import { SettingsStore } from "./settings.ts";
 import { ClaudeChat } from "./claude/chat.ts";
 import type { runClaudeTurn } from "./claude/runTurn.ts";
 import { SessionStore } from "./claude/sessionStore.ts";
@@ -26,8 +28,8 @@ export interface ServerOptions {
    * own origin is always allowed. Any other website open in the user's browser is rejected.
    */
   readonly extraAllowedOrigins?: readonly string[];
-  /** Claude model alias or name; defaults to the account's default model. */
-  readonly model?: string;
+  /** Model to start with when the user has not picked one yet (default: Sonnet). */
+  readonly model?: ChatModel;
   /** Replaces the real `claude` process in tests. */
   readonly runClaudeTurn?: typeof runClaudeTurn;
 }
@@ -36,6 +38,7 @@ export interface RunningServer {
   readonly port: number;
   readonly board: BoardStore;
   readonly chat: ClaudeChat;
+  readonly room: ChatRoom;
   close(): Promise<void>;
 }
 
@@ -48,6 +51,11 @@ function send(socket: WebSocket, message: ServerMessage): void {
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
   const pgn = SAMPLE_PGN;
   const board = new BoardStore("sample", parsePgn(pgn));
+  const settings = await SettingsStore.load(join(kibitzerHome(), "settings.json"), {
+    model: options.model ?? DEFAULT_CHAT_MODEL,
+  });
+  const chatLog = new ChatLog(join(kibitzerHome(), "chats", `${board.gameId}.jsonl`));
+  const savedChat = await chatLog.load();
 
   // Only the Claude process we launch gets this token (through its --mcp-config file).
   const mcpToken = randomBytes(32).toString("base64url");
@@ -112,6 +120,16 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         case "chat.cancel":
           room.cancel();
           break;
+        case "chat.new":
+          void room.newConversation().then((rejection) => {
+            if (rejection) send(socket, { type: "chat.rejected", reason: rejection });
+          });
+          break;
+        case "settings.setModel":
+          void settings.update({ model: message.model }).then((current) => {
+            for (const client of clients) send(client, { type: "settings.state", settings: current });
+          });
+          break;
       }
     });
     send(socket, {
@@ -120,6 +138,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       game: { id: board.gameId, pgn },
       board: board.state,
       chat: room.state,
+      settings: settings.current,
     });
   });
 
@@ -131,11 +150,17 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     cwd: claudeWorkingDirectory(),
     mcp: { url: `http://${options.host}:${port}/mcp`, token: mcpToken },
     systemPrompt: COACH_SYSTEM_PROMPT,
-    ...(options.model === undefined ? {} : { model: options.model }),
     ...(options.runClaudeTurn === undefined ? {} : { runTurn: options.runClaudeTurn }),
   });
-  room = new ChatRoom(chat, board, (event) => {
-    for (const client of clients) send(client, event);
+  room = new ChatRoom({
+    chat,
+    board,
+    log: chatLog,
+    initialState: savedChat,
+    model: () => settings.current.model,
+    broadcast: (event) => {
+      for (const client of clients) send(client, event);
+    },
   });
 
   const allowedOrigins = new Set([
@@ -159,11 +184,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     port,
     board,
     chat,
-    close: () =>
-      new Promise<void>((resolve) => {
-        for (const client of clients) client.terminate();
-        wss.close();
-        http.close(() => resolve());
-      }),
+    room,
+    close: async () => {
+      await room.close();
+      for (const client of clients) client.terminate();
+      wss.close();
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+      await chatLog.flush();
+    },
   };
 }

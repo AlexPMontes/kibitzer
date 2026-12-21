@@ -48,6 +48,14 @@ interface Attempt {
   readonly spawnError: NodeJS.ErrnoException | null;
 }
 
+interface TurnInput {
+  readonly prompt: string;
+  readonly mcpConfigPath: string;
+  readonly signal: AbortSignal;
+  readonly onEvent: (event: ClaudeStreamEvent) => void;
+  readonly model: string | undefined;
+}
+
 const SESSION_IN_USE = /Session ID \S+ is already in use/;
 const SESSION_NOT_FOUND = /No conversation found with session ID/;
 
@@ -75,10 +83,18 @@ export class ClaudeChat {
     return controller !== undefined;
   }
 
+  /** Forgets this game's Claude session: the next message starts a new conversation. */
+  async resetSession(gameId: string): Promise<void> {
+    if (this.#active.has(gameId)) throw new TurnInProgressError(gameId);
+    await this.#options.sessions.set(gameId, { claudeSessionId: randomUUID(), started: false });
+  }
+
+  /** `model` overrides the default model for this message only. */
   async send(
     gameId: string,
     prompt: string,
     onEvent: (event: ClaudeStreamEvent) => void,
+    model?: string,
   ): Promise<TurnOutcome> {
     if (this.#active.has(gameId)) throw new TurnInProgressError(gameId);
     const controller = new AbortController();
@@ -89,14 +105,15 @@ export class ClaudeChat {
       try {
         const { sessions } = this.#options;
         let session = (await sessions.get(gameId)) ?? { claudeSessionId: randomUUID(), started: false };
-        let attempt = await this.#attempt(session, prompt, mcpConfig.path, controller.signal, onEvent);
+        const turn = { prompt, mcpConfigPath: mcpConfig.path, signal: controller.signal, onEvent, model };
+        let attempt = await this.#attempt(session, turn);
         session = await this.#recordStart(gameId, session, attempt);
 
         const retry = controller.signal.aborted || attempt.forwardedOutput ? null : retrySession(session, attempt);
         if (retry) {
           await sessions.set(gameId, retry);
           session = retry;
-          attempt = await this.#attempt(session, prompt, mcpConfig.path, controller.signal, onEvent);
+          attempt = await this.#attempt(session, turn);
           await this.#recordStart(gameId, session, attempt);
         }
         return toOutcome(attempt, controller.signal.aborted);
@@ -115,14 +132,10 @@ export class ClaudeChat {
     return next;
   }
 
-  async #attempt(
-    session: StoredSession,
-    prompt: string,
-    mcpConfigPath: string,
-    signal: AbortSignal,
-    onEvent: (event: ClaudeStreamEvent) => void,
-  ): Promise<Attempt> {
-    const { model, executable } = this.#options;
+  async #attempt(session: StoredSession, turn: TurnInput): Promise<Attempt> {
+    const { prompt, mcpConfigPath, signal, onEvent } = turn;
+    const model = turn.model ?? this.#options.model;
+    const { executable } = this.#options;
     const empty = { sawInit: false, forwardedOutput: false, result: null, deltas: "", stderr: "" };
     // Cancelled while preparing the turn: don't start Claude at all.
     if (signal.aborted) return { ...empty, exitCode: null, spawnError: null };
@@ -146,7 +159,9 @@ export class ClaudeChat {
         onEvent: (event) => {
           if (event.kind === "init") sawInit = true;
           if (event.kind === "text_delta") deltas += event.text;
-          if (event.kind === "text_delta" || event.kind === "tool_use") forwardedOutput = true;
+          if (event.kind === "text_delta" || event.kind === "tool_start" || event.kind === "tool_use") {
+            forwardedOutput = true;
+          }
           if (event.kind === "result") result = event;
           onEvent(event);
         },

@@ -3,6 +3,7 @@ import Markdown, { type Components } from "react-markdown";
 import { isChatBusy, type ChatMessage, type ToolPart } from "../../shared/chat.ts";
 import { moveLabel, type Game } from "../../shared/game.ts";
 import { MOVE_LINK_PREFIX, moveMarkersToMarkdown } from "../../shared/moveLinks.ts";
+import { CHAT_MODELS, type ChatModel } from "../../shared/protocol.ts";
 import { useAppStore } from "../store.ts";
 import styles from "./Chat.module.css";
 
@@ -39,7 +40,7 @@ function toolLabel(game: Game, part: ToolPart): string {
     case "ping":
       return "Checked the board";
     default:
-      return `${part.name} ${JSON.stringify(part.input)}`;
+      return part.input == null ? part.name : `${part.name} ${JSON.stringify(part.input)}`;
   }
 }
 
@@ -71,6 +72,27 @@ function markdownComponents(currentPly: number, navigate: (ply: number) => void)
   };
 }
 
+/**
+ * Shown whenever a reply is running but no text is streaming: before the first word and while
+ * Claude works between a tool result and its next sentence. The seconds show it is not stuck.
+ */
+function Thinking({ startedAt }: { startedAt: number | null }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, []);
+  const seconds = startedAt === null ? null : Math.max(0, Math.floor((now - startedAt) / 1_000));
+  return (
+    <p className={styles.thinking}>
+      <span className={styles.pulse} aria-hidden="true" />
+      Thinking…{seconds !== null && seconds > 0 && <span className={styles.elapsed}> {seconds} s</span>}
+    </p>
+  );
+}
+
+const MODEL_NAMES: Record<ChatModel, string> = { sonnet: "Sonnet", opus: "Opus" };
+
 interface MessageProps {
   readonly game: Game;
   readonly message: ChatMessage;
@@ -99,8 +121,8 @@ function Message({ game, message, components }: MessageProps) {
           </div>
         ),
       )}
-      {message.status === "streaming" && message.parts.length === 0 && (
-        <p className={styles.thinking}>Thinking…</p>
+      {message.status === "streaming" && message.parts.at(-1)?.type !== "text" && (
+        <Thinking startedAt={message.startedAt} />
       )}
       {message.status === "cancelled" && <p className={styles.note}>Stopped.</p>}
       {message.status === "failed" && <p className={styles.error}>{message.error ?? "Something went wrong."}</p>}
@@ -116,6 +138,9 @@ export function Chat({ game }: { game: Game }) {
   const sendChat = useAppStore((state) => state.sendChat);
   const cancelChat = useAppStore((state) => state.cancelChat);
   const navigate = useAppStore((state) => state.navigate);
+  const selectedModel = useAppStore((state) => state.model);
+  const setModel = useAppStore((state) => state.setModel);
+  const newChat = useAppStore((state) => state.newChat);
   const components = useMemo(() => markdownComponents(ply, navigate), [ply, navigate]);
   const [draft, setDraft] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
@@ -144,16 +169,43 @@ export function Chat({ game }: { game: Game }) {
 
   const white = game.headers.White ?? "White";
   const black = game.headers.Black ?? "Black";
-  const model = modelLabel(chat.model);
+  const lastModel = modelLabel(chat.model);
 
   return (
     <section className={styles.chat}>
       <header className={styles.header}>
         <span className={styles.connection} data-status={status} />
-        <span>
-          <strong>Claude Code</strong>
-          {model && ` · ${model}`} · viewing {white} vs {black} · {plyLabel(game, ply)}
+        <span className={styles.context}>
+          <strong>Claude Code</strong> · viewing {white} vs {black} · {plyLabel(game, ply)}
         </span>
+        <div
+          className={styles.models}
+          role="radiogroup"
+          aria-label="Model"
+          title={lastModel ? `Last reply: ${lastModel}. The choice applies from the next message.` : "Applies from the next message."}
+        >
+          {CHAT_MODELS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              role="radio"
+              aria-checked={option === selectedModel}
+              className={option === selectedModel ? styles.modelSelected : styles.model}
+              onClick={() => setModel(option)}
+            >
+              {MODEL_NAMES[option]}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className={styles.newChat}
+          onClick={newChat}
+          disabled={busy || status !== "open" || chat.messages.length === 0}
+          title="Start a new conversation with Claude about this game"
+        >
+          New chat
+        </button>
       </header>
 
       <div ref={listRef} className={styles.messages}>

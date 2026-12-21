@@ -16,8 +16,9 @@ import { removeClaudeSessions } from "./claudeProjectDir.ts";
 const home = await mkdtemp(join(tmpdir(), "kibitzer-e2e-"));
 process.env.KIBITZER_HOME = home;
 const { startServer } = await import("../src/server/app.ts");
+const { ChatModel } = await import("../src/shared/protocol.ts");
 
-const model = process.env.KZ_MODEL;
+const model = process.env.KZ_MODEL ? ChatModel.parse(process.env.KZ_MODEL) : undefined;
 const server = await startServer({ host: "127.0.0.1", port: 0, ...(model ? { model } : {}) });
 const GAME = server.board.gameId;
 const failures: string[] = [];

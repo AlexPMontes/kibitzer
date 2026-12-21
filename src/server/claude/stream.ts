@@ -12,6 +12,8 @@ export type ClaudeStreamEvent =
       readonly permissionMode: string;
     }
   | { readonly kind: "text_delta"; readonly text: string }
+  /** Claude started writing a tool call; its input arrives later with `tool_use`. */
+  | { readonly kind: "tool_start"; readonly id: string; readonly name: string }
   | { readonly kind: "tool_use"; readonly id: string; readonly name: string; readonly input: unknown }
   | {
       readonly kind: "tool_result";
@@ -57,6 +59,14 @@ const TextDeltaMessage = z.object({
   event: z.object({
     type: z.literal("content_block_delta"),
     delta: z.object({ type: z.literal("text_delta"), text: z.string() }),
+  }),
+});
+
+const ToolStartMessage = z.object({
+  type: z.literal("stream_event"),
+  event: z.object({
+    type: z.literal("content_block_start"),
+    content_block: z.object({ type: z.literal("tool_use"), id: z.string(), name: z.string() }),
   }),
 });
 
@@ -113,6 +123,12 @@ export function parseStreamLine(line: string): ClaudeStreamEvent[] {
 
   const delta = TextDeltaMessage.safeParse(json);
   if (delta.success) return [{ kind: "text_delta", text: delta.data.event.delta.text }];
+
+  const toolStart = ToolStartMessage.safeParse(json);
+  if (toolStart.success) {
+    const block = toolStart.data.event.content_block;
+    return [{ kind: "tool_start", id: block.id, name: block.name }];
+  }
 
   const assistant = AssistantMessage.safeParse(json);
   if (assistant.success) {

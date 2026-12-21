@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { applyChatEvent, EMPTY_CHAT, type ChatState } from "../shared/chat.ts";
 import { clampPly, parsePgn, type Game } from "../shared/game.ts";
-import { ServerMessage, type ClientMessage } from "../shared/protocol.ts";
+import { DEFAULT_CHAT_MODEL, ServerMessage, type ChatModel, type ClientMessage } from "../shared/protocol.ts";
 import { applyLocalNavigate, applyServerState, INITIAL_LOCAL_BOARD, type LocalBoard } from "./sync.ts";
 
 export type ConnectionStatus = "connecting" | "open" | "closed";
@@ -14,9 +14,13 @@ interface AppState {
   readonly chat: ChatState;
   /** Last reason the server refused a chat message, shown until the next send. */
   readonly chatNotice: string | null;
+  /** Model for the next message, shared by every tab and remembered by the server. */
+  readonly model: ChatModel;
   navigate(ply: number): void;
   sendChat(text: string): boolean;
   cancelChat(): void;
+  newChat(): void;
+  setModel(model: ChatModel): void;
 }
 
 const RECONNECT_DELAY_MS = 1_000;
@@ -33,6 +37,15 @@ export const useAppStore = create<AppState>()((set, get) => ({
   board: INITIAL_LOCAL_BOARD,
   chat: EMPTY_CHAT,
   chatNotice: null,
+  model: DEFAULT_CHAT_MODEL,
+  newChat() {
+    set({ chatNotice: null });
+    sendMessage({ type: "chat.new" });
+  },
+  setModel(model) {
+    set({ model });
+    sendMessage({ type: "settings.setModel", model });
+  },
   sendChat(text) {
     const trimmed = text.trim();
     if (trimmed === "" || get().status !== "open") return false;
@@ -74,7 +87,11 @@ function handleMessage(data: unknown): void {
         game: parsePgn(message.game.pgn),
         board: { ...INITIAL_LOCAL_BOARD, ply: message.board.ply, arrows: message.board.arrows },
         chat: message.chat,
+        model: message.settings.model,
       });
+      break;
+    case "settings.state":
+      useAppStore.setState({ model: message.settings.model });
       break;
     case "board.state": {
       const { board, clientId } = useAppStore.getState();
