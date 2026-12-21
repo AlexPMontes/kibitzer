@@ -1,5 +1,8 @@
 import { useEffect } from "react";
 import { fenAtPly, playerName, type Game } from "../shared/game.ts";
+import { EvalBar } from "./analysis/EvalBar.tsx";
+import { EvalGraph } from "./analysis/EvalGraph.tsx";
+import { useAnnotations } from "./analysis/useAnnotations.ts";
 import { Board } from "./board/Board.tsx";
 import { MoveList } from "./board/MoveList.tsx";
 import { Chat } from "./chat/Chat.tsx";
@@ -29,21 +32,21 @@ export function App() {
   return <AnalysisView game={game} />;
 }
 
-/** "Stockfish · 23/61" while the game is being analysed; nothing once it is done. */
-function AnalysisProgress() {
-  const analysis = useAppStore((state) => state.analysis);
-  if (!analysis) return null;
-  const total = analysis.positions.length;
-  const done = analysis.positions.filter((position) => position !== null).length;
-  if (analysis.failed) {
-    return <div className={styles.analysis} title={analysis.failed}>Stockfish stopped at {done}/{total}</div>;
+/** "Stockfish 23/61 · " before the game details while the game is being analysed; nothing once it is done. */
+function AnalysisProgress({ done, total }: { done: number; total: number }) {
+  const failed = useAppStore((state) => state.analysis?.failed ?? null);
+  if (failed) {
+    return (
+      <span className={styles.analysis} title={failed}>
+        Stockfish stopped at {done}/{total} ·{" "}
+      </span>
+    );
   }
   if (done === total) return null;
   return (
-    <div className={styles.analysis} role="status">
-      <span className={styles.analysisBar} style={{ width: `${(100 * done) / total}%` }} />
-      <span>Stockfish is analysing the game · {done}/{total}</span>
-    </div>
+    <span className={styles.analysis} role="status">
+      Stockfish {done}/{total} ·{" "}
+    </span>
   );
 }
 
@@ -54,6 +57,7 @@ function AnalysisView({ game }: { game: Game }) {
   const orientation = useAppStore((state) => state.orientation);
   const flipBoard = useAppStore((state) => state.flipBoard);
   const showScreen = useAppStore((state) => state.showScreen);
+  const annotations = useAnnotations(game);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -88,6 +92,7 @@ function AnalysisView({ game }: { game: Game }) {
   return (
     <div className={styles.layout}>
       <section className={styles.boardColumn}>
+        <EvalBar evaluation={annotations.evaluations[ply] ?? null} orientation={orientation} />
         <Board
           fen={fenAtPly(game, ply)}
           lastMove={move ? [move.from, move.to] : null}
@@ -105,14 +110,21 @@ function AnalysisView({ game }: { game: Game }) {
           <div className={styles.players}>
             {white} <span className={styles.vs}>vs</span> {black}
           </div>
-          <AnalysisProgress />
           <div className={styles.meta}>
+            <AnalysisProgress done={annotations.done} total={annotations.total} />
             {[game.headers.Event, game.headers.Date, game.headers.Result]
               .filter((value) => value && !/^[?.*]+$/.test(value))
               .join(" · ")}
           </div>
         </header>
-        <MoveList plies={game.plies} currentPly={ply} onSelect={goTo} />
+        <EvalGraph
+          game={game}
+          evaluations={annotations.evaluations}
+          marks={annotations.marks}
+          currentPly={ply}
+          onSelect={goTo}
+        />
+        <MoveList plies={game.plies} marks={annotations.marks} currentPly={ply} onSelect={goTo} />
         <nav className={styles.controls} aria-label="Move navigation">
           <button type="button" onClick={() => goTo(0)} title="Start (↑ / Home)">⏮</button>
           <button type="button" onClick={() => goTo(ply - 1)} title="Previous (←)">◀</button>

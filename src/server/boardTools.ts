@@ -1,7 +1,7 @@
 import { Chess } from "chess.js";
 import { annotateGame, type MoveAnnotation } from "../shared/annotate.ts";
 import { JUDGEMENT_SYMBOL, type Judgement } from "../shared/classify.ts";
-import { clampPly, fenAtPly, moveLabel, type Color, type Game } from "../shared/game.ts";
+import { clampPly, fenAtPly, moveLabel, uciToSan, type Color, type Game } from "../shared/game.ts";
 import type { BoardStore } from "./boardStore.ts";
 import type { PositionAnalysis } from "../shared/protocol.ts";
 import {
@@ -55,17 +55,6 @@ export interface GameContextSource {
   readonly analysis: () => readonly (PositionAnalysis | null)[];
   /** Node budget of the analysis, as shown to Claude. */
   readonly nodes?: number;
-}
-
-/** A UCI move ("e7e8q") in SAN, in the position `fen`; the UCI itself if it is not legal there. */
-function uciToSan(fen: string, uci: string): string {
-  try {
-    const promotion = uci.slice(4);
-    const move = { from: uci.slice(0, 2), to: uci.slice(2, 4), ...(promotion ? { promotion } : {}) };
-    return new Chess(fen).move(move).san;
-  } catch {
-    return uci;
-  }
 }
 
 const READING_GUIDE = [

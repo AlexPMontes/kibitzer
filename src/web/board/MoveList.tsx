@@ -1,9 +1,19 @@
 import { useEffect, useRef } from "react";
+import type { Judgement } from "../../shared/classify.ts";
 import type { GamePly } from "../../shared/game.ts";
 import styles from "./MoveList.module.css";
 
+/** Stockfish's mark on a move: "?!", "?" or "??", with what it means ("Mistake. Best was Kh7"). */
+export interface MoveMark {
+  readonly judgement: Judgement;
+  readonly symbol: string;
+  readonly title: string;
+}
+
 export interface MoveListProps {
   readonly plies: readonly GamePly[];
+  /** Mark of each move (index = ply - 1); null for unmarked or not yet analysed moves. */
+  readonly marks: readonly (MoveMark | null)[];
   readonly currentPly: number;
   readonly onSelect: (ply: number) => void;
 }
@@ -30,7 +40,7 @@ function toRows(plies: readonly GamePly[]): Row[] {
   return rows;
 }
 
-export function MoveList({ plies, currentPly, onSelect }: MoveListProps) {
+export function MoveList({ plies, marks, currentPly, onSelect }: MoveListProps) {
   const activeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -40,14 +50,17 @@ export function MoveList({ plies, currentPly, onSelect }: MoveListProps) {
   const cell = (ply: GamePly | null) => {
     if (!ply) return <span className={styles.empty}>…</span>;
     const active = ply.ply === currentPly;
+    const mark = marks[ply.ply - 1] ?? null;
     return (
       <button
         type="button"
         ref={active ? activeRef : undefined}
         className={active ? `${styles.move} ${styles.active}` : styles.move}
         onClick={() => onSelect(ply.ply)}
+        title={mark?.title}
       >
         {ply.san}
+        {mark && <span className={`${styles.mark} ${styles[mark.judgement]}`}>{mark.symbol}</span>}
       </button>
     );
   };

@@ -50,3 +50,28 @@
 .empty {
   color: var(--text-muted);
 }
+
+.mark {
+  margin-left: 0.2rem;
+  font-weight: 700;
+}
+
+/* Lichess's colours for the three marks. */
+.inaccuracy {
+  color: #56b4e9;
+}
+
+.mistake {
+  color: #e69f00;
+}
+
+.blunder {
+  color: #db3031;
+}
+
+/* On the highlighted move the mark stays readable as a coloured chip. */
+.active .mark {
+  padding: 0 0.2rem;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.35);
+}

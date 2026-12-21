@@ -65,3 +65,14 @@ export function playerName(game: Game, color: Color): string {
   const name = game.headers[color === "white" ? "White" : "Black"]?.trim();
   return name && name !== "?" ? name : color === "white" ? "White" : "Black";
 }
+
+/** A UCI move ("e7e8q") in SAN, in the position `fen`; the UCI itself if it is not legal there. */
+export function uciToSan(fen: string, uci: string): string {
+  try {
+    const promotion = uci.slice(4);
+    const move = { from: uci.slice(0, 2), to: uci.slice(2, 4), ...(promotion ? { promotion } : {}) };
+    return new Chess(fen).move(move).san;
+  } catch {
+    return uci;
+  }
+}

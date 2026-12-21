@@ -30,18 +30,8 @@ export function annotateGame(game: Game, positions: readonly (AnalysedPosition |
     const top = before && before.best !== null ? before.best === move.uci : null;
     const judgement =
       before && after
-        ? judgeMove({
-            mover: move.color,
-            before: before.eval,
-            after: after.eval,
-            playedBest: top === true,
-          })
+        ? judgeMove({ mover: move.color, before: before.eval, after: after.eval, playedBest: top === true })
         : null;
-    return {
-      eval: after?.eval ?? null,
-      top,
-      judgement,
-      best: judgement ? (before?.best ?? null) : null,
-    };
+    return { eval: after?.eval ?? null, top, judgement, best: judgement ? (before?.best ?? null) : null };
   });
 }

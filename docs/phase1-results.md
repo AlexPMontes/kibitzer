@@ -213,3 +213,20 @@ move (42...Rxd6).
 - Still unsupported: the *why* of a move. Claude still invents explanations such as "the bishop
   and f7 were weak" or "it pins the king". Board facts in the tool results (attacked pieces,
   material) are a later step.
+
+## Step 6: analysis UI (2026-12-22)
+
+- Evaluation bar left of the board: White's share is White's winning chances (lichess's curve,
+  so +8 and +15 look alike), it turns with the board, the number sits at the better side's end
+  ("1.7", "M3", "1-0"), and an unanalysed position shows a dimmed half bar with no number.
+- Move list marks ?! / ? / ?? in lichess's colours, with "Mistake. Best was Kh7." on hover;
+  "top" is not drawn (Claude sees it).
+- Evaluation graph above the move list: hand-written SVG of the winning chances, a dot per marked
+  move, the current move as a line; click or drag to go to a move, hover for "22...Qd7? -3.01".
+  Gaps in the analysis split the curve.
+- Everything comes from the same `annotateGame` as Claude's context, recomputed in the browser as
+  positions arrive. The progress is now "Stockfish 23/61 · " at the start of the details line,
+  kept to one line so the panel does not jump when it disappears.
+- Checked in the browser with copies of the author's two games (one flipped to Black), at
+  1280×800 and 1100×680, with the analysis filling in live.
+- `KIBITZER_WEB_PORT` (default 5173) runs a second dev copy next to another one.

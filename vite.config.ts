@@ -9,7 +9,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     host: "127.0.0.1",
-    port: 5173,
+    port: Number(process.env.KIBITZER_WEB_PORT ?? 5173),
     strictPort: true,
     proxy: {
       "/health": serverUrl,

@@ -1,0 +1,55 @@
+/* White fills from White's end (the bottom, unless the board is flipped). */
+.bar {
+  position: relative;
+  display: flex;
+  flex-direction: column-reverse;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #403d39;
+}
+
+.flipped {
+  flex-direction: column;
+}
+
+.white {
+  background: #f2f0ec;
+  transition: height 0.35s ease;
+}
+
+.pending .white {
+  opacity: 0.35;
+}
+
+.label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The number sits at the better side's end, in that side's band. */
+.onWhite {
+  bottom: 0.3rem;
+  color: #403d39;
+}
+
+.onBlack {
+  top: 0.3rem;
+  color: #f2f0ec;
+}
+
+.flipped .onWhite {
+  top: 0.3rem;
+  bottom: auto;
+}
+
+.flipped .onBlack {
+  top: auto;
+  bottom: 0.3rem;
+}
