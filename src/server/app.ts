@@ -7,6 +7,7 @@ import { parsePgn } from "../shared/game.ts";
 import { ClientMessage, type ServerMessage } from "../shared/protocol.ts";
 import { SAMPLE_PGN } from "../shared/samplePgn.ts";
 import { BoardStore } from "./boardStore.ts";
+import { createBoardToolHandlers } from "./boardTools.ts";
 import { ChatRoom } from "./chatRoom.ts";
 import { ClaudeChat } from "./claude/chat.ts";
 import type { runClaudeTurn } from "./claude/runTurn.ts";
@@ -52,13 +53,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const mcpToken = randomBytes(32).toString("base64url");
   const handleMcp = createMcpRequestHandler({
     token: mcpToken,
-    createServer: () =>
-      createChessMcpServer({
-        goToMove: (ply) => {
-          const state = board.navigate(ply, null);
-          return { ply: state.ply, san: board.game.plies[state.ply - 1]?.san ?? null };
-        },
-      }),
+    createServer: () => createChessMcpServer(createBoardToolHandlers(board)),
   });
 
   const http = createServer((req, res) => {

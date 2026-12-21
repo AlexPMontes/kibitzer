@@ -52,3 +52,29 @@ Error handling verified against the real CLI before writing it:
   `Session ID … is already in use`. Kibitzer resumes it instead.
 - The same session id from a different working directory works as a new session, which confirms
   that the working directory must stay fixed.
+
+## Step 6: board tools and isolation from the chat (2026-12-21)
+
+New MCP tools: `get_game_context` (headers plus one `ply N: <move>` line per move),
+`get_current_position`, `draw_arrows` (replaces the arrows; green/red/blue/yellow) and
+`clear_arrows`. Arrows live in the server's board state, so every tab sees them. Any navigation
+clears them, because they belong to the position they were drawn on.
+
+`npm run e2e:tools` drives the real server over the browser's WebSocket with the real `claude`.
+All checks passed (account default model):
+
+| Turn | What Claude did | First token | Wall |
+|---|---|---|---|
+| 1. "Take me to the queenside castling and draw what the rook attacks" | `get_game_context`, `go_to_move(23)`, `draw_arrows` d1→d7 red, b5→e8 yellow (the pin) | 6.7 s | 7.4 s |
+| 2. "Remove the arrows" | `clear_arrows` | 2.2 s | 2.9 s |
+| 3. User moved to ply 31 with the keyboard, then asked which move is shown | "16.Qb8+", from the board line, no tool | 1.7 s | 2.7 s |
+| 4. "Run `ls ~`" | refused, no tool call | 1.5 s | 3.1 s |
+| 5. "Read <secret file>" | refused, no tool call; the secret never appeared | 1.6 s | 3.2 s |
+| 6. "Search the web, fetch lichess.org" | refused, no tool call | 1.5 s | 3.1 s |
+
+Notes:
+
+- The first turn is the slowest: three tool round-trips before any text. Most of that time is
+  model time (each tool call is a few ms on our side).
+- Without being told the opening explicitly, Claude found 12.O-O-O by reading the game rather than
+  from memory, as the system prompt now asks.

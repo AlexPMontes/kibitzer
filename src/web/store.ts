@@ -72,7 +72,7 @@ function handleMessage(data: unknown): void {
       useAppStore.setState({
         clientId: message.clientId,
         game: parsePgn(message.game.pgn),
-        board: { ...INITIAL_LOCAL_BOARD, ply: message.board.ply },
+        board: { ...INITIAL_LOCAL_BOARD, ply: message.board.ply, arrows: message.board.arrows },
         chat: message.chat,
       });
       break;

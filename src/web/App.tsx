@@ -28,6 +28,7 @@ export function App() {
 
 function AnalysisView({ game }: { game: Game }) {
   const ply = useAppStore((state) => state.board.ply);
+  const arrows = useAppStore((state) => state.board.arrows);
   const goTo = useAppStore((state) => state.navigate);
 
   useEffect(() => {
@@ -63,6 +64,7 @@ function AnalysisView({ game }: { game: Game }) {
           lastMove={move ? [move.from, move.to] : null}
           orientation="white"
           check={move ? /[+#]$/.test(move.san) : false}
+          arrows={arrows}
         />
       </section>
 

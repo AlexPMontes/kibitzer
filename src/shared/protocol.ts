@@ -5,10 +5,23 @@ export const MAX_CHAT_MESSAGE_LENGTH = 4_000;
 
 /** Messages exchanged over the WebSocket between the local server and the browser. */
 
+export const Square = z.string().regex(/^[a-h][1-8]$/, "a square like e4");
+export type Square = z.infer<typeof Square>;
+
+/** Arrow colours, named after chessground's brushes. */
+export const ARROW_COLORS = ["green", "red", "blue", "yellow"] as const;
+export const ArrowColor = z.enum(ARROW_COLORS);
+export type ArrowColor = z.infer<typeof ArrowColor>;
+
+export const Arrow = z.object({ from: Square, to: Square, color: ArrowColor });
+export type Arrow = z.infer<typeof Arrow>;
+
 export const BoardState = z.object({
   gameId: z.string(),
   /** Ply shown on the board: 0 is the start position, 1 is White's first move. */
   ply: z.number().int().min(0),
+  /** Arrows drawn by Claude on the current position. Cleared whenever the board moves. */
+  arrows: z.array(Arrow),
   /** Increases on every change, so clients can tell states apart. */
   version: z.number().int().min(0),
 });

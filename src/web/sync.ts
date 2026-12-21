@@ -1,4 +1,4 @@
-import type { BoardOrigin, BoardState } from "../shared/protocol.ts";
+import type { Arrow, BoardOrigin, BoardState } from "../shared/protocol.ts";
 
 /**
  * The browser's view of the board. Local navigation is applied immediately (optimistic) and sent
@@ -6,17 +6,19 @@ import type { BoardOrigin, BoardState } from "../shared/protocol.ts";
  */
 export interface LocalBoard {
   readonly ply: number;
+  /** Arrows on the shown position. Moving the board clears them, as on the server. */
+  readonly arrows: readonly Arrow[];
   /** Seq of the last navigation this client sent. */
   readonly sentSeq: number;
   /** Highest seq of ours the server has echoed back. */
   readonly ackedSeq: number;
 }
 
-export const INITIAL_LOCAL_BOARD: LocalBoard = { ply: 0, sentSeq: 0, ackedSeq: 0 };
+export const INITIAL_LOCAL_BOARD: LocalBoard = { ply: 0, arrows: [], sentSeq: 0, ackedSeq: 0 };
 
 /** The user navigated in this tab: show it now, and remember the seq to send. */
 export function applyLocalNavigate(local: LocalBoard, ply: number): LocalBoard {
-  return { ...local, ply, sentSeq: local.sentSeq + 1 };
+  return { ...local, ply, arrows: [], sentSeq: local.sentSeq + 1 };
 }
 
 /**
@@ -35,8 +37,8 @@ export function applyServerState(
   if (origin !== null && origin.clientId === clientId) {
     const ackedSeq = Math.max(local.ackedSeq, origin.seq);
     if (origin.seq < local.sentSeq) return { ...local, ackedSeq };
-    return { ...local, ply: board.ply, ackedSeq };
+    return { ...local, ply: board.ply, arrows: board.arrows, ackedSeq };
   }
   if (local.ackedSeq < local.sentSeq) return local;
-  return { ...local, ply: board.ply };
+  return { ...local, ply: board.ply, arrows: board.arrows };
 }

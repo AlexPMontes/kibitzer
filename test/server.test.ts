@@ -68,3 +68,18 @@ describe("board sync over WebSocket", () => {
     expect(await client.next()).toMatchObject({ type: "hello" });
   });
 });
+
+describe("arrows over WebSocket", () => {
+  it("broadcasts arrows and clears them when a tab moves the board", async () => {
+    const client = new TestClient(url);
+    await client.next();
+    server.board.setArrows([{ from: "d1", to: "d8", color: "red" }]);
+    expect(await client.next()).toMatchObject({
+      type: "board.state",
+      board: { arrows: [{ from: "d1", to: "d8", color: "red" }] },
+      origin: null,
+    });
+    client.send({ type: "board.navigate", ply: 3, seq: 1 });
+    expect(await client.next()).toMatchObject({ board: { ply: 3, arrows: [] } });
+  });
+});

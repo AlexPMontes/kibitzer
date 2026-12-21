@@ -24,6 +24,17 @@ function toolLabel(game: Game, part: ToolPart): string {
   switch (part.name) {
     case "go_to_move":
       return typeof input.ply === "number" ? `Board → ${plyLabel(game, input.ply)}` : "Board → move";
+    case "draw_arrows": {
+      const arrows = Array.isArray(input.arrows) ? (input.arrows as { from?: unknown; to?: unknown }[]) : [];
+      const list = arrows.map((arrow) => `${String(arrow.from)}→${String(arrow.to)}`).join(", ");
+      return list ? `Arrows ${list}` : "Drew arrows";
+    }
+    case "clear_arrows":
+      return "Cleared the arrows";
+    case "get_current_position":
+      return "Looked at the board";
+    case "get_game_context":
+      return "Read the game";
     case "ping":
       return "Checked the board";
     default:

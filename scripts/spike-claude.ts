@@ -15,6 +15,10 @@ import type { AddressInfo } from "node:net";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { parsePgn } from "../src/shared/game.ts";
+import { SAMPLE_PGN } from "../src/shared/samplePgn.ts";
+import { BoardStore } from "../src/server/boardStore.ts";
+import { createBoardToolHandlers } from "../src/server/boardTools.ts";
 import { buildClaudeArgs } from "../src/server/claude/args.ts";
 import { writeMcpConfig } from "../src/server/claude/mcpConfig.ts";
 import { runClaudeTurn } from "../src/server/claude/runTurn.ts";
@@ -56,15 +60,19 @@ await writeFile(join(cwd, "CLAUDE.md"), claudeMd);
 await writeFile(join(cwd, "..", "CLAUDE.md"), claudeMd);
 
 // MCP server on a random local port, as the real app will run it.
+const board = new BoardStore("sample", parsePgn(SAMPLE_PGN));
+const sanAtPly12 = board.game.plies[11]!.san;
 const goToMoveCalls: number[] = [];
+const handlers = createBoardToolHandlers(board);
 const token = randomBytes(32).toString("base64url");
 const handleMcp = createMcpRequestHandler({
   token,
   createServer: () =>
     createChessMcpServer({
+      ...handlers,
       goToMove: (ply) => {
         goToMoveCalls.push(ply);
-        return { ply, san: ply === 12 ? "Nf3" : null };
+        return handlers.goToMove(ply);
       },
     }),
 });
@@ -200,7 +208,7 @@ try {
   );
   check(goToMoveCalls.includes(12), `go_to_move(12) reached our server (calls: ${JSON.stringify(goToMoveCalls)})`);
   check(
-    t1.events.some((e) => e.kind === "tool_result" && e.text.includes("Nf3")),
+    t1.events.some((e) => e.kind === "tool_result" && e.text.includes(sanAtPly12)),
     "Claude received the go_to_move result",
   );
   check(all.every(onlyChessTools), "no tool outside mcp__chess__* was ever called");

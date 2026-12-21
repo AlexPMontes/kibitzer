@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "spike:claude": "tsx scripts/spike-claude.ts",
     "test": "vitest run",
-    "e2e:chat": "tsx scripts/chat-e2e.ts"
+    "e2e:chat": "tsx scripts/chat-e2e.ts",
+    "e2e:tools": "tsx scripts/tools-e2e.ts"
   },
   "dependencies": {
     "@lichess-org/chessground": "^10.5.0",
