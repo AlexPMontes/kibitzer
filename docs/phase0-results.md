@@ -78,3 +78,27 @@ Notes:
   model time (each tool call is a few ms on our side).
 - Without being told the opening explicitly, Claude found 12.O-O-O by reading the game rather than
   from memory, as the system prompt now asks.
+
+## Step 7: clickable moves (2026-12-21)
+
+The system prompt asks Claude to write every game move it mentions as `[[ply: SAN]]`. The chat
+checks each marker against the game (`src/shared/moveLinks.ts`): a match becomes a button labelled
+"16.Qb8+" that moves the board, and the move being viewed is highlighted. A wrong ply or an
+invented move is shown struck through as unverified and is not clickable. An unfinished marker is
+hidden while the reply streams.
+
+`npm run e2e:links` (account default model), all checks passed:
+
+| Turn | Markers | Verified | Wall |
+|---|---|---|---|
+| 1. "Summarize the 3 or 4 decisive moments" | 13 | 13 | 12.1 s |
+| 2. "¿Por qué funciona el sacrificio de dama?" (Spanish) | 3 | 3 | 11.4 s |
+| 3. "What could Black have played instead of 9...b5?" | 1 | 1 | 15.6 s |
+
+Notes:
+
+- Marker accuracy 17/17. Alternatives that were not played (9...Qb4, 9...Qc7) were correctly left
+  unmarked, as plain SAN.
+- Turn 3 shows why Stockfish matters: Claude recommended 9...Qb4 from its own judgment, labelled
+  as such. Phase 1 must back those claims with the engine (`evaluate_position`, `show_variation`).
+- Longer answers take 11–16 s in total; text starts streaming much earlier.

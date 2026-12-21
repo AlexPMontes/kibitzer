@@ -187,3 +187,30 @@
 .composer .stop {
   background: #8a3b38;
 }
+
+.move {
+  padding: 0 0.2em;
+  border: none;
+  border-radius: 3px;
+  background: none;
+  color: #8fb8e8;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.move:hover {
+  background: var(--surface-2);
+}
+
+.currentMove,
+.currentMove:hover {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.unverifiedMove {
+  color: var(--text-muted);
+  text-decoration: line-through dotted;
+  cursor: help;
+}

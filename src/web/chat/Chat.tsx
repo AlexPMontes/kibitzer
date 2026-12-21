@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import Markdown from "react-markdown";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import Markdown, { type Components } from "react-markdown";
 import { isChatBusy, type ChatMessage, type ToolPart } from "../../shared/chat.ts";
 import { moveLabel, type Game } from "../../shared/game.ts";
+import { MOVE_LINK_PREFIX, moveMarkersToMarkdown } from "../../shared/moveLinks.ts";
 import { useAppStore } from "../store.ts";
 import styles from "./Chat.module.css";
 
@@ -44,7 +45,39 @@ function toolLabel(game: Game, part: ToolPart): string {
 
 const TOOL_STATE_ICON: Record<ToolPart["state"], string> = { running: "…", done: "✓", error: "✕" };
 
-function Message({ game, message }: { game: Game; message: ChatMessage }) {
+/** Markdown links from move markers become move buttons; Claude cannot produce other links. */
+function markdownComponents(currentPly: number, navigate: (ply: number) => void): Components {
+  return {
+    a({ href, children }) {
+      if (href?.startsWith(MOVE_LINK_PREFIX)) {
+        const ply = Number(href.slice(MOVE_LINK_PREFIX.length));
+        return (
+          <button
+            type="button"
+            className={ply === currentPly ? `${styles.move} ${styles.currentMove}` : styles.move}
+            onClick={() => navigate(ply)}
+          >
+            {children}
+          </button>
+        );
+      }
+      // Unverified moves, and any other link: plain text, never navigable.
+      return (
+        <span className={styles.unverifiedMove} title="Not a move of this game at that point (unverified)">
+          {children}
+        </span>
+      );
+    },
+  };
+}
+
+interface MessageProps {
+  readonly game: Game;
+  readonly message: ChatMessage;
+  readonly components: Components;
+}
+
+function Message({ game, message, components }: MessageProps) {
   const isUser = message.role === "user";
   return (
     <article className={isUser ? styles.userMessage : styles.assistantMessage}>
@@ -54,7 +87,9 @@ function Message({ game, message }: { game: Game; message: ChatMessage }) {
             <p key={index} className={styles.userText}>{part.text}</p>
           ) : (
             <div key={index} className={styles.markdown}>
-              <Markdown skipHtml>{part.text}</Markdown>
+              <Markdown skipHtml components={components}>
+                {moveMarkersToMarkdown(part.text, game, message.status === "streaming")}
+              </Markdown>
             </div>
           )
         ) : (
@@ -80,6 +115,8 @@ export function Chat({ game }: { game: Game }) {
   const ply = useAppStore((state) => state.board.ply);
   const sendChat = useAppStore((state) => state.sendChat);
   const cancelChat = useAppStore((state) => state.cancelChat);
+  const navigate = useAppStore((state) => state.navigate);
+  const components = useMemo(() => markdownComponents(ply, navigate), [ply, navigate]);
   const [draft, setDraft] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
   const busy = isChatBusy(chat);
@@ -126,7 +163,7 @@ export function Chat({ game }: { game: Game }) {
             <p className={styles.example}>“Take me to White's 12th move and explain it.”</p>
           </div>
         ) : (
-          chat.messages.map((message) => <Message key={message.id} game={game} message={message} />)
+          chat.messages.map((message) => <Message key={message.id} game={game} message={message} components={components} />)
         )}
       </div>
 
