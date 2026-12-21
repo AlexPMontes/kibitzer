@@ -184,3 +184,32 @@ the same searches. Optimizations (for example a quick first pass) only if it fee
   the evaluation bar, graph and move marks are step 6.
 - Through the server, the author's 59-ply game took 23.3 s on the M4.
 - 115 tests (analysis tests use 20,000 nodes); the other server tests turn the analysis off.
+
+## Step 7: annotated, compact `get_game_context` (2026-12-22)
+
+Done before step 6: using the app, Claude needed 6–7 `evaluate_position` calls to answer "what did
+I do well?" because the context had no analysis, and once credited the user with the opponent's
+move (42...Rxd6).
+
+- One line per move: `ply 46: 23...Rf7 you +0.00 ?? best Kh7`. The eval after the move (White's
+  point of view, as everywhere), `you`/`opp`, `top` when it was the engine's first choice,
+  ?!/?/?? and the engine's move instead of each marked one. Pending moves have no eval, and the
+  header says how many positions are done.
+- A header with how to read the lines and the error counts per player. A first real run showed
+  two misreadings (a move's effect measured against an earlier line; a `best` on the opponent's
+  move read as the user's alternative); two guide sentences fixed both on the rerun.
+- The user's side: flipping the board sets it; a new game whose player matches a name the user
+  played as in another saved game is recognised and the board turns by itself; otherwise it is
+  unknown and Claude sees White/Black. The sample game is never the user's.
+- Size, against the move-list-only context: the 59-ply game 1,169 → 2,919 characters, the 104-ply
+  game 1,887 → 4,087 (≈1,100 of them the fixed reading guide). Per move it grows from ~18 to
+  ~29 characters (1.6×); in total it is above the planned 2× on short games because of the guide,
+  ~1,000 tokens at most.
+- `npm run e2e:context -- <game.pgn> white|black` (real Claude, 2 messages; the game is copied to a
+  temporary folder). On the author's 104-ply game with Sonnet, after the analysis (40.5 s):
+  "which key moves did I play well?" took 1 tool call (get_game_context) and 8.9 s, against 6
+  `evaluate_position` calls before; "where did I lose the advantage?" took 0 evaluations. Every
+  move credited to the user was theirs, and every number matched the analysis.
+- Still unsupported: the *why* of a move. Claude still invents explanations such as "the bishop
+  and f7 were weak" or "it pins the king". Board facts in the tool results (attacked pieces,
+  material) are a later step.

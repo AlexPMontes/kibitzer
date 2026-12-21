@@ -1,8 +1,17 @@
 import { Chess } from "chess.js";
-import { clampPly, fenAtPly, moveLabel } from "../shared/game.ts";
+import { annotateGame, type MoveAnnotation } from "../shared/annotate.ts";
+import { JUDGEMENT_SYMBOL, type Judgement } from "../shared/classify.ts";
+import { clampPly, fenAtPly, moveLabel, type Color, type Game } from "../shared/game.ts";
 import type { BoardStore } from "./boardStore.ts";
 import type { PositionAnalysis } from "../shared/protocol.ts";
-import { EVALUATE_NODES, evaluatePosition, numberedLine, playMoves, presentLines } from "./engine/evaluate.ts";
+import {
+  EVALUATE_NODES,
+  evaluatePosition,
+  formatEvaluation,
+  numberedLine,
+  playMoves,
+  presentLines,
+} from "./engine/evaluate.ts";
 import type { EnginePool } from "./engine/pool.ts";
 import type { ChessToolHandlers, PositionInfo, PositionInput } from "./mcp/tools.ts";
 
@@ -38,17 +47,100 @@ export function positionInfo(board: BoardStore): PositionInfo {
   };
 }
 
-/** Text form of the game for Claude: one header per line, then "ply N: <move>" per move. */
-export function gameContextText(board: BoardStore): string {
-  const { headers, plies, startFen } = board.game;
+/** What the game context knows beyond the PGN. */
+export interface GameContextSource {
+  /** The side the user played, if known: their moves are marked "you". */
+  readonly side: () => Color | null;
+  /** The game analysis so far: index ply is the position after that ply (0 is the start). */
+  readonly analysis: () => readonly (PositionAnalysis | null)[];
+  /** Node budget of the analysis, as shown to Claude. */
+  readonly nodes?: number;
+}
+
+/** A UCI move ("e7e8q") in SAN, in the position `fen`; the UCI itself if it is not legal there. */
+function uciToSan(fen: string, uci: string): string {
+  try {
+    const promotion = uci.slice(4);
+    const move = { from: uci.slice(0, 2), to: uci.slice(2, 4), ...(promotion ? { promotion } : {}) };
+    return new Chess(fen).move(move).san;
+  } catch {
+    return uci;
+  }
+}
+
+const READING_GUIDE = [
+  "Each move line: ply, move, who played it, Stockfish's eval after the move, then marks.",
+  "eval is from White's point of view: + is good for White, - is good for Black; #3 means White mates in 3, #-3 Black mates in 3.",
+  "What a move changed is its eval minus the eval on the line just above it (the position before that move), not any earlier line.",
+  "Marks: \"top\" = the engine's first choice; ?! inaccuracy, ? mistake, ?? blunder (lichess rules: how much the move lowered the mover's winning chances).",
+  '"best X" belongs to the marked move on the same line: X is what that same player should have played instead (the engine\'s first choice), which would have kept the eval of the line above.',
+];
+
+/**
+ * Text form of the game for Claude: headers, then one line per move with Stockfish's annotation
+ * ("ply 46: 23...Rf7 you 0.00 ?? best Kh7"), compact so a long game stays small.
+ */
+export function gameContextText(board: BoardStore, source?: GameContextSource): string {
+  const { game } = board;
+  const { headers, plies, startFen } = game;
+  const side = source?.side() ?? null;
   const lines = CONTEXT_HEADERS.flatMap((key) => {
     const value = headers[key];
-    return value && value !== "?" && value !== "????.??.??" ? [`${key}: ${value}`] : [];
+    if (!value || value === "?" || value === "????.??.??") return [];
+    const isUser = (key === "White" && side === "white") || (key === "Black" && side === "black");
+    return [`${key}: ${value}${isUser ? " (the user)" : ""}`];
   });
   if (startFen !== STANDARD_START_FEN) lines.push(`Start position (ply 0): ${startFen}`);
-  lines.push(`Moves (${plies.length} plies; ply 0 is the start position):`);
-  for (const move of plies) lines.push(`ply ${move.ply}: ${moveLabel(move)}`);
+
+  const positions = source?.analysis() ?? [];
+  const analysed = positions.filter((position) => position !== null).length;
+  const annotations = annotateGame(game, positions);
+  if (source) {
+    const nodes = (source.nodes ?? EVALUATE_NODES).toLocaleString("en-US");
+    const total = plies.length + 1;
+    lines.push(
+      "",
+      analysed === total
+        ? `Stockfish 19 lite analysed every position (${nodes} nodes each).`
+        : `Stockfish 19 lite is analysing the game (${nodes} nodes per position): ${analysed} of ${total} positions done. Moves without an eval are pending; call get_game_context again later, or evaluate_position now.`,
+      ...READING_GUIDE,
+    );
+    lines.push(
+      side
+        ? `"you" marks the user's moves, "opp" their opponent's.`
+        : "The app does not know which side the user played.",
+    );
+    lines.push(errorCounts(game, annotations, side, analysed === total));
+  }
+
+  lines.push("", `Moves (${plies.length} plies; ply 0 is the start position):`);
+  for (const move of plies) {
+    const parts = [`ply ${move.ply}: ${moveLabel(move)}`];
+    if (source) {
+      const note = annotations[move.ply - 1]!;
+      if (side) parts.push(move.color === side ? "you" : "opp");
+      if (note.eval) parts.push(formatEvaluation(note.eval));
+      if (note.top) parts.push("top");
+      if (note.judgement) parts.push(JUDGEMENT_SYMBOL[note.judgement]);
+      if (note.best) parts.push(`best ${uciToSan(fenAtPly(game, move.ply - 1), note.best)}`);
+    }
+    lines.push(parts.join(" "));
+  }
   return lines.join("\n");
+}
+
+/** "Errors: you (Black) 2 ?!, 1 ?, 0 ??; opponent (White) 1 ?!, 0 ?, 1 ??." */
+function errorCounts(game: Game, annotations: readonly MoveAnnotation[], side: Color | null, done: boolean): string {
+  const count = (color: Color) => {
+    const judged = annotations.filter((note, index) => game.plies[index]!.color === color && note.judgement);
+    const of = (judgement: Judgement) => judged.filter((note) => note.judgement === judgement).length;
+    return `${of("inaccuracy")} ?!, ${of("mistake")} ?, ${of("blunder")} ??`;
+  };
+  const title = done ? "Errors" : "Errors so far";
+  if (!side) return `${title}: White ${count("white")}; Black ${count("black")}.`;
+  const opponent: Color = side === "white" ? "black" : "white";
+  const name = (color: Color) => (color === "white" ? "White" : "Black");
+  return `${title}: you (${name(side)}) ${count(side)}; opponent (${name(opponent)}) ${count(opponent)}.`;
 }
 
 export interface EngineAccess {
@@ -96,7 +188,11 @@ function resolvePosition(board: BoardStore, input: PositionInput): ResolvedPosit
 }
 
 /** MCP tool handlers that read and drive the server-side board and query Stockfish. */
-export function createBoardToolHandlers(board: BoardStore, engine: EngineAccess): ChessToolHandlers {
+export function createBoardToolHandlers(
+  board: BoardStore,
+  engine: EngineAccess,
+  context?: GameContextSource,
+): ChessToolHandlers {
   return {
     async evaluatePosition(input) {
       const position = resolvePosition(board, input);
@@ -134,6 +230,6 @@ export function createBoardToolHandlers(board: BoardStore, engine: EngineAccess)
       return positionInfo(board);
     },
     getCurrentPosition: () => positionInfo(board),
-    getGameContext: () => gameContextText(board),
+    getGameContext: () => gameContextText(board, context),
   };
 }

@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import type { Game } from "../shared/game.ts";
+import type { Color, Game } from "../shared/game.ts";
 import { parsePgn } from "../shared/game.ts";
 import { Orientation, type GameSummary } from "../shared/protocol.ts";
 import { SAMPLE_PGN } from "../shared/samplePgn.ts";
@@ -20,8 +20,13 @@ const StoredGame = z.object({
   addedAt: z.number(),
   openedAt: z.number(),
   orientation: Orientation,
+  /**
+   * The side the user played: set when they flip the board, or guessed from their name in other
+   * games. Null while unknown. Indexes saved before this field existed get it from orientation.
+   */
+  side: Orientation.nullable().optional(),
 });
-type StoredGame = z.infer<typeof StoredGame>;
+type StoredGame = z.infer<typeof StoredGame> & { side: Color | null };
 
 const IndexFile = z.object({ games: z.record(z.string(), StoredGame) });
 
@@ -30,6 +35,8 @@ export interface LoadedGame {
   readonly pgn: string;
   readonly game: Game;
   readonly orientation: Orientation;
+  /** The side the user played, if known. */
+  readonly side: Color | null;
 }
 
 function unknownToEmpty(value: string | undefined): string {
@@ -48,7 +55,13 @@ function describe(game: Game, addedAt: number, previous: StoredGame | undefined)
     addedAt: previous?.addedAt ?? addedAt,
     openedAt: previous?.openedAt ?? 0,
     orientation: previous?.orientation ?? "white",
+    side: previous?.side ?? null,
   };
+}
+
+/** A player name to compare across games ("" if the PGN leaves it unknown). */
+function nameKey(name: string | undefined): string {
+  return unknownToEmpty(name?.trim()).toLowerCase();
 }
 
 /**
@@ -70,8 +83,13 @@ export class GameLibrary {
     const file = join(dir, "index.json");
     try {
       const parsed = IndexFile.safeParse(JSON.parse(await readFile(file, "utf8")));
-      if (parsed.success) for (const [id, game] of Object.entries(parsed.data.games)) games.set(id, game);
-      else console.warn(`ignoring malformed ${file}`);
+      if (parsed.success) {
+        for (const [id, game] of Object.entries(parsed.data.games)) {
+          // Before `side` existed, a board flipped to Black was the only sign of the user's side.
+          const side = game.side !== undefined ? game.side : game.orientation === "black" ? "black" : null;
+          games.set(id, { ...game, side: id === SAMPLE_GAME_ID ? null : side });
+        }
+      } else console.warn(`ignoring malformed ${file}`);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn(`could not read ${file}`, error);
     }
@@ -111,7 +129,8 @@ export class GameLibrary {
   async import(input: string, now = Date.now()): Promise<string> {
     const { id, pgn, game } = importPgn(input);
     if (this.#games.has(id)) return id;
-    this.#games.set(id, describe(game, now, undefined));
+    const side = this.#guessSide(game);
+    this.#games.set(id, { ...describe(game, now, undefined), side, orientation: side ?? "white" });
     await this.#enqueue(async () => {
       await mkdir(this.#dir, { recursive: true, mode: 0o700 });
       await writeFile(join(this.#dir, `${id}.pgn`), `${pgn}\n`, { mode: 0o600 });
@@ -126,16 +145,47 @@ export class GameLibrary {
     if (!stored) throw new Error(`Unknown game ${id}`);
     const pgn = id === SAMPLE_GAME_ID ? SAMPLE_PGN : await readFile(join(this.#dir, `${id}.pgn`), "utf8");
     const game = parsePgn(pgn);
-    this.#games.set(id, { ...stored, openedAt: now });
+    let { side, orientation } = stored;
+    if (side === null && id !== SAMPLE_GAME_ID) {
+      // Games saved before the user's side was known may be recognised now.
+      side = this.#guessSide(game);
+      if (side) orientation = side;
+    }
+    const updated = { ...stored, openedAt: now, side, orientation };
+    this.#games.set(id, updated);
     await this.#saveIndex();
-    return { id, pgn, game, orientation: stored.orientation };
+    return { id, pgn, game, orientation, side };
   }
 
-  async setOrientation(id: string, orientation: Orientation): Promise<void> {
+  /**
+   * Flipping the board says which side the user played (except in the sample game, which is not
+   * theirs). Returns the side the user played, as now known.
+   */
+  async setOrientation(id: string, orientation: Orientation): Promise<Color | null> {
     const stored = this.#games.get(id);
-    if (!stored || stored.orientation === orientation) return;
-    this.#games.set(id, { ...stored, orientation });
+    if (!stored) return null;
+    const side = id === SAMPLE_GAME_ID ? null : orientation;
+    if (stored.orientation === orientation && stored.side === side) return side;
+    this.#games.set(id, { ...stored, orientation, side });
     await this.#saveIndex();
+    return side;
+  }
+
+  /**
+   * The side of `game` the user played, if one player is someone the user has played as in another
+   * saved game and the other player is not.
+   */
+  #guessSide(game: Game): Color | null {
+    const mine = new Set<string>();
+    for (const [id, stored] of this.#games) {
+      if (id === SAMPLE_GAME_ID || stored.side === null) continue;
+      const key = nameKey(stored.side === "white" ? stored.white : stored.black);
+      // "White"/"Black" are what the index shows for players the PGN leaves unknown.
+      if (key && key !== stored.side) mine.add(key);
+    }
+    const white = mine.has(nameKey(game.headers.White));
+    const black = mine.has(nameKey(game.headers.Black));
+    return white === black ? null : white ? "white" : "black";
   }
 
   #saveIndex(): Promise<void> {
@@ -144,7 +194,9 @@ export class GameLibrary {
       const file = join(this.#dir, "index.json");
       const temp = `${file}.${process.pid}.tmp`;
       const games = Object.fromEntries(this.#games);
-      await writeFile(temp, `${JSON.stringify({ games }, null, 2)}\n`, { mode: 0o600 });
+      await writeFile(temp, `${JSON.stringify({ games }, null, 2)}\n`, {
+        mode: 0o600,
+      });
       await rename(temp, file);
     });
   }

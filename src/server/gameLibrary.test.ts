@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -11,6 +11,9 @@ const GAME = `[White "Alice"]
 [Result "*"]
 
 1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7#`;
+
+/** A short game between two named players. */
+const game = (white: string, black: string) => `[White "${white}"]\n[Black "${black}"]\n\n1. e4 e5 2. Nf3 Nc6`;
 
 let dir: string;
 
@@ -75,5 +78,44 @@ describe("GameLibrary", () => {
     expect(reloaded.list().map((game) => game.id)).toEqual([id, SAMPLE_GAME_ID]);
     expect((await reloaded.open(id)).orientation).toBe("black");
     expect((await reloaded.open(SAMPLE_GAME_ID)).orientation).toBe("white");
+  });
+  it("learns the user's side from the board and recognises them in the next game", async () => {
+    const library = await GameLibrary.load(dir);
+    const first = await library.import(game("Rival", "Me"));
+    expect((await library.open(first)).side).toBeNull();
+    expect(await library.setOrientation(first, "black")).toBe("black");
+
+    // Same name, other colour: the board turns to the user's side by itself.
+    const second = await library.import(game("ME ", "Someone"));
+    expect(await library.open(second)).toMatchObject({ side: "white", orientation: "white" });
+    const third = await library.import(game("Someone", "Rival"));
+    expect((await library.open(third)).side).toBeNull();
+
+    const reloaded = await GameLibrary.load(dir);
+    expect((await reloaded.open(first)).side).toBe("black");
+    expect((await reloaded.open(second)).side).toBe("white");
+  });
+
+  it("never counts the sample game as the user's", async () => {
+    const library = await GameLibrary.load(dir);
+    expect(await library.setOrientation(SAMPLE_GAME_ID, "black")).toBeNull();
+    const morphy = await library.import(game("Paul Morphy", "Someone"));
+    expect((await library.open(morphy)).side).toBeNull();
+  });
+
+  it("takes a board flipped to Black in an older index as the user's side", async () => {
+    const library = await GameLibrary.load(dir);
+    const black = await library.import(game("Rival", "Me"));
+    const white = await library.import(game("Me", "Rival 2"));
+    const index = JSON.parse(await readFile(join(dir, "index.json"), "utf8"));
+    for (const stored of Object.values(index.games) as Record<string, unknown>[]) delete stored.side;
+    index.games[black].orientation = "black";
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "index.json"), JSON.stringify(index));
+
+    const reloaded = await GameLibrary.load(dir);
+    expect((await reloaded.open(black)).side).toBe("black");
+    // Unknown in the old index, but recognised by the name once the game is opened.
+    expect((await reloaded.open(white)).side).toBe("white");
   });
 });

@@ -22,7 +22,8 @@
     "spike:stockfish": "tsx scripts/spike-stockfish.ts",
     "e2e:engine": "tsx scripts/engine-e2e.ts",
     "e2e:games": "tsx scripts/games-e2e.ts",
-    "spike:budget": "tsx scripts/spike-budget.ts"
+    "spike:budget": "tsx scripts/spike-budget.ts",
+    "e2e:context": "tsx scripts/context-e2e.ts"
   },
   "dependencies": {
     "@lichess-org/chessground": "^10.5.0",

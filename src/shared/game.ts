@@ -10,6 +10,8 @@ export interface GamePly {
   readonly san: string;
   readonly from: string;
   readonly to: string;
+  /** The move in UCI form, as engines write it: "e2e4", "e7e8q" (castling: "e1g1"). */
+  readonly uci: string;
   /** Position after this move. */
   readonly fen: string;
 }
@@ -35,6 +37,7 @@ export function parsePgn(pgn: string): Game {
       san: move.san,
       from: move.from,
       to: move.to,
+      uci: move.lan,
       fen: move.after,
     }),
   );

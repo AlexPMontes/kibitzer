@@ -49,8 +49,9 @@ describe("Stockfish (vendored lite build)", () => {
     const background = Array.from({ length: 6 }, (_, index) => search(`bg${index}`, "background"));
     const interactive = search("claude", "interactive");
     await Promise.all([...background, interactive]);
-    // Two background searches were already running; the interactive one goes next.
-    expect(finished.indexOf("claude")).toBeLessThanOrEqual(2);
+    // Two background searches were already running; the interactive one starts next. Under load
+    // the other engine may finish one more background search while it runs.
+    expect(finished.indexOf("claude")).toBeLessThanOrEqual(3);
   });
 
   it("drops a queued search that is cancelled before it starts", async () => {

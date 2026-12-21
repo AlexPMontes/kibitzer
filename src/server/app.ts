@@ -11,6 +11,7 @@ import {
   type Orientation,
   type ServerMessage,
 } from "../shared/protocol.ts";
+import type { Color } from "../shared/game.ts";
 import { BoardStore } from "./boardStore.ts";
 import { createBoardToolHandlers } from "./boardTools.ts";
 import { GameAnalysis } from "./analysis/gameAnalysis.ts";
@@ -66,6 +67,8 @@ interface ActiveGame {
   readonly id: string;
   readonly pgn: string;
   orientation: Orientation;
+  /** The side the user played, if known (shown to Claude as "you"). */
+  side: Color | null;
   readonly board: BoardStore;
   readonly log: ChatLog;
   readonly room: ChatRoom;
@@ -105,11 +108,19 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     token: mcpToken,
     createServer: () =>
       createChessMcpServer(
-        createBoardToolHandlers(active.board, {
-          pool: engines,
-          nodes: engineNodes,
-          known: (fen) => active.analysis.lookup(fen),
-        }),
+        createBoardToolHandlers(
+          active.board,
+          {
+            pool: engines,
+            nodes: engineNodes,
+            known: (fen) => active.analysis.lookup(fen),
+          },
+          {
+            side: () => active.side,
+            analysis: () => active.analysis.state.positions,
+            nodes: engineNodes,
+          },
+        ),
       ),
   });
 
@@ -160,7 +171,17 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       onPosition: (ply, position) => broadcast({ type: "analysis.position", gameId: loaded.id, ply, position }),
       onFailed: (reason) => broadcast({ type: "analysis.failed", gameId: loaded.id, reason }),
     });
-    return { id: loaded.id, pgn: loaded.pgn, orientation: loaded.orientation, board, log, room, analysis, unsubscribe };
+    return {
+      id: loaded.id,
+      pgn: loaded.pgn,
+      orientation: loaded.orientation,
+      side: loaded.side,
+      board,
+      log,
+      room,
+      analysis,
+      unsubscribe,
+    };
   }
 
   const openGameMessage = (): OpenGame => ({
@@ -258,6 +279,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         case "game.setOrientation": {
           if (message.gameId !== active.id) break;
           active.orientation = message.orientation;
+          // Flipping the board says which side the user played (the sample game is not theirs).
+          active.side = message.gameId === SAMPLE_GAME_ID ? null : message.orientation;
           void library.setOrientation(message.gameId, message.orientation).catch((error: unknown) => {
             console.error("could not save the board orientation", error);
           });
