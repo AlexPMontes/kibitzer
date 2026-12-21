@@ -41,8 +41,12 @@ variations.
    - "New conversation" button: a new Claude session for the game and an empty transcript.
    - Persist the chat transcript, minimally: one JSONL file of chat events per game in
      `~/.kibitzer`, so a restart shows the same conversation Claude remembers.
-3. **Engine service and `evaluate_position`.** A UCI wrapper in the server: one engine process,
-   a queue, cancellation, `evaluate(fen, {depth | movetime, multipv})` with unit tests. MCP tools
+3. **Engine service and `evaluate_position`.** Approved after the spike: the lite single-threaded
+   build vendored in `vendor/stockfish/` (license, exact version and a link to that version's
+   source), a fixed node limit, hash cleared before each position. A UCI wrapper in the server:
+   a small pool of engines (one thread and a small hash each, so they stay deterministic and
+   memory stays low), a priority queue where Claude's `evaluate_position` jumps ahead of the
+   background game analysis, cancellation, `evaluate(fen, {depth | movetime, multipv})` with unit tests. MCP tools
    `evaluate_position(fen or ply, moves?)` and `is_legal_move`. System prompt rule: never
    recommend an alternative without `evaluate_position`. Check from the chat: asking for an
    alternative to 9...b5 triggers an evaluation before the recommendation.
@@ -52,7 +56,10 @@ variations.
 5. **Whole-game analysis.** Background analysis of every position when a game opens, progress
    streamed over the WebSocket, results cached on disk by PGN and engine settings.
    Classification from the drop in winning chances, as lichess does (inaccuracy / mistake /
-   blunder). Unit tests on the classification.
+   blunder). Unit tests on the classification. Positions are analysed in parallel on 2–3
+   engines. Node budget decided with data: compare the classifications of the sample game at
+   300,000, 500,000 and 1,000,000 nodes and use the lowest budget that does not change them for
+   the game analysis; `evaluate_position` keeps 1,000,000.
 6. **Analysis UI.** Evaluation bar next to the board, evaluation graph of the game (click to
    jump), move list marked with ?!, ? and ??, all filling in live as the analysis progresses.
    **Demo point:** record the video here, without waiting for the end of the phase.
