@@ -20,11 +20,11 @@ export interface MoveMarker {
 // Optional "16." / "16..." written before the marker, then [[ply: SAN]].
 const MARKER = /(?:(\d+)\.(?:\.\.)?\s*)?\[\[\s*(\d+)\s*:\s*([^[\]\n]{1,30}?)\s*\]\]/g;
 
-/** "16...Nxb8!" → "Nxb8": no move number, annotations, or check signs. */
+/** "16...Nxb8!" or "...Nxb8" → "Nxb8": no move number, dots, annotations, or check signs. */
 function normalizeSan(san: string): string {
   return san
     .trim()
-    .replace(/^\d+\.(?:\.\.)?\s*/, "")
+    .replace(/^\d*\.+\s*/, "")
     .replace(/[+#!?]+$/, "")
     .replace(/0/g, "O");
 }

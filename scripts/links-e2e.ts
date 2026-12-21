@@ -10,6 +10,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { removeClaudeSessions } from "./claudeProjectDir.ts";
 import { findMoveMarkers } from "../src/shared/moveLinks.ts";
 
 const home = await mkdtemp(join(tmpdir(), "kibitzer-e2e-"));
@@ -69,6 +70,7 @@ try {
   check(t3.verified.length === t3.markers.length, "no marker on moves that were not played");
 } finally {
   await server.close();
+  await removeClaudeSessions(join(home, "claude-cwd"));
   await rm(home, { recursive: true, force: true });
 }
 

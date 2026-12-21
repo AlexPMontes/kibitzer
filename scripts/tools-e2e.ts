@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { removeClaudeSessions } from "./claudeProjectDir.ts";
 import { TestClient } from "../test/wsClient.ts";
 import type { ServerMessage } from "../src/shared/protocol.ts";
 
@@ -138,6 +139,7 @@ try {
 } finally {
   client.socket.close();
   await server.close();
+  await removeClaudeSessions(join(home, "claude-cwd"));
   await rm(home, { recursive: true, force: true });
 }
 

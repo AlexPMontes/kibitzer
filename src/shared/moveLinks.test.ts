@@ -16,10 +16,10 @@ describe("move markers", () => {
   });
 
   it("accepts check signs, annotations and move numbers inside the marker", () => {
-    const labels = ["[[31: Qb8]]", "[[31: Qb8+!!]]", "[[31: 16.Qb8+]]", "[[23: 0-0-0]]"].map(
+    const labels = ["[[31: Qb8]]", "[[31: Qb8+!!]]", "[[31: 16.Qb8+]]", "[[23: 0-0-0]]", "[[32: ...Nxb8]]", "[[32: 16...Nxb8]]"].map(
       (text) => findMoveMarkers(text, game)[0]?.verified,
     );
-    expect(labels).toEqual([true, true, true, true]);
+    expect(labels).toEqual([true, true, true, true, true, true]);
   });
 
   it("marks a wrong ply or an invented move as unverified", () => {

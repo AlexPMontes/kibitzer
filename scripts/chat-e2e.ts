@@ -11,6 +11,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { removeClaudeSessions } from "./claudeProjectDir.ts";
 
 const home = await mkdtemp(join(tmpdir(), "kibitzer-e2e-"));
 process.env.KIBITZER_HOME = home;
@@ -63,6 +64,7 @@ try {
   check(t4.status === "completed", "turn after cancellation completed");
 } finally {
   await server.close();
+  await removeClaudeSessions(join(home, "claude-cwd"));
   await rm(home, { recursive: true, force: true });
 }
 

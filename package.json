@@ -17,7 +17,8 @@
     "test": "vitest run",
     "e2e:chat": "tsx scripts/chat-e2e.ts",
     "e2e:tools": "tsx scripts/tools-e2e.ts",
-    "e2e:links": "tsx scripts/links-e2e.ts"
+    "e2e:links": "tsx scripts/links-e2e.ts",
+    "measure": "tsx scripts/measure.ts"
   },
   "dependencies": {
     "@lichess-org/chessground": "^10.5.0",
