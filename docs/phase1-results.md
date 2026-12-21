@@ -1,0 +1,50 @@
+# Phase 1 results
+
+## Step 1: Stockfish spike (2026-12-21)
+
+`npm run spike:stockfish -- <engine>` runs each engine as a child process speaking UCI, the way
+the server will, over the 34 positions of the sample game, twice per setting on fresh processes.
+Package: `stockfish` 19.0.2 on npm (GPL-3.0, Stockfish 19 compiled to WebAssembly by
+nmrugg/Chess.com). Machine: Apple M4, Node 26, Threads=1, Hash=64 MB.
+
+The package is 161 MB to download and 205 MB installed because it ships every build:
+
+| Build | Files | Notes |
+|---|---|---|
+| full (multi- and single-threaded) | 99 MB `.wasm` each | full-size neural network |
+| lite (multi- and single-threaded) | 1.7–1.9 MB | small network, "far stronger than any human" per its README |
+| asm.js | 3 MB | slow and weak; last resort |
+
+**Lite, single-threaded** (`stockfish-19-lite-single`): start-up 0.13 s, about 190 MB of memory.
+
+| Limit | Hash between positions | Game (34 positions) | Per position avg / max | Same result on a 2nd run |
+|---|---|---|---|---|
+| nodes 200,000 | kept | 5.0 s | 146 / 183 ms | 34/34 |
+| nodes 200,000 | cleared | 5.3 s | 152 / 192 ms | 34/34 |
+| nodes 1,000,000 | kept | 26.7 s | 782 / 969 ms | 34/34 |
+| nodes 1,000,000 | cleared | 28.7 s | 840 / 1,600 ms | 34/34 |
+| depth 16 | kept | 3.3 s | 94 / 317 ms | 34/34 |
+| depth 16 | cleared | 4.8 s | 138 / 519 ms | 34/34 |
+| movetime 200 ms | kept | 6.1 s | 177 / 201 ms | **5/34** |
+
+**Full, single-threaded** (`stockfish-19-single`): start-up 0.36 s, about 690 MB of memory, about
+1.6× slower per node (nodes 1,000,000: 41.5 s for the game). Also deterministic with node and
+depth limits, not with a time limit (5/34).
+
+Lite vs full at 1,000,000 nodes: same best move in 28 of 34 positions. Where they differ, both
+moves are close alternatives (for example 1...e6 vs 1...e5, 9...Na6 vs 9...Kd8), and the
+evaluations agree within a few tenths until the position is already lost (+7 or more).
+
+Findings:
+
+- **Reproducibility.** A node or depth limit on one thread gives identical results on every
+  run, whether the hash is kept or cleared between positions. A time limit does not
+  (5 of 34 identical), so it is ruled out for analysis, the cache and tests.
+- **Clearing the hash before each position** (`ucinewgame`) costs 5–10% and makes each result
+  depend only on the position, not on what was analysed before. That is what a cache keyed by
+  position needs, and it keeps `evaluate_position` consistent with the game analysis.
+- **Speed.** Lite at 1,000,000 nodes: about 0.8 s per position, so about 1 minute for a
+  40-move game (80 positions), shown progressively and cached. At 200,000 nodes: about 12 s.
+  In an opening position the search reaches depth 18–21 at these budgets.
+- **Size.** The lite build is 1.9 MB against 99 MB, uses a quarter of the memory, is faster per
+  node and loses little for reviewing amateur games.
