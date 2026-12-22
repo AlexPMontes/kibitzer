@@ -1,51 +1,65 @@
 /**
- * Phase 0, step 8: measures a scripted six-message session per model with the real `claude`.
+ * Phase 1, step 11: measures a scripted session per model with the real `claude`, through the
+ * same server the app runs (analysis, board facts, variations, summary).
+ *
  * Per message: process start-up, time to first token, total time, API calls, context size of the
- * last call, output tokens, equivalent API cost (a proxy for how much of the plan it uses), and
- * whether Claude took the board to the right ply.
+ * last call, output tokens, equivalent API cost (a proxy for how much of the plan it uses), tools,
+ * where the board ended up, clickable moves, and alternative moves Claude wrote that no tool or
+ * prompt gave it (candidates for "unchecked"; listed for a manual look).
  *
- * Uses a throwaway KIBITZER_HOME and removes the Claude sessions it creates. Spends
- * 6 messages of your subscription per model.
+ * Uses the sample game (public domain) and a throwaway KIBITZER_HOME per model, and removes the
+ * Claude sessions it creates. Spends 9 messages of your subscription per model.
  *
- *   npm run measure                  # opus and sonnet
- *   KZ_MODELS=haiku npm run measure
+ *   npm run measure                  # sonnet and opus
+ *   KZ_MODELS=sonnet npm run measure
  */
-import { randomBytes, randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BoardStore } from "../src/server/boardStore.ts";
-import { createBoardToolHandlers } from "../src/server/boardTools.ts";
-import { DEFAULT_HASH_MB, DEFAULT_POOL_SIZE, EnginePool } from "../src/server/engine/pool.ts";
-import { boardContext, MOVE_MARKER_REMINDER } from "../src/server/chatRoom.ts";
-import { buildClaudeArgs } from "../src/server/claude/args.ts";
-import { writeMcpConfig } from "../src/server/claude/mcpConfig.ts";
-import { runClaudeTurn } from "../src/server/claude/runTurn.ts";
-import { COACH_SYSTEM_PROMPT } from "../src/server/claude/systemPrompt.ts";
-import { createMcpRequestHandler } from "../src/server/mcp/http.ts";
-import { createChessMcpServer } from "../src/server/mcp/tools.ts";
-import { parsePgn } from "../src/shared/game.ts";
-import { findMoveMarkers } from "../src/shared/moveLinks.ts";
-import { SAMPLE_PGN } from "../src/shared/samplePgn.ts";
 import { removeClaudeSessions } from "./claudeProjectDir.ts";
+import { TestClient } from "../test/wsClient.ts";
+import { runClaudeTurn, type RunTurnOptions } from "../src/server/claude/runTurn.ts";
+import { decisiveMoments } from "../src/server/claude/summary.ts";
+import { fenAtPly, moveLabel } from "../src/shared/game.ts";
+import { findMoveMarkers } from "../src/shared/moveLinks.ts";
+import type { RunningServer } from "../src/server/app.ts";
+import { ChatModel } from "../src/shared/protocol.ts";
+
+type Json = Record<string, any>;
 
 interface Step {
-  readonly prompt: string;
-  /** The user moves the board here before sending, like with the arrow keys. */
-  readonly userAt?: number;
-  /** Ply Claude should take the board to; undefined when it should not need to move it. */
-  readonly expectPly?: number;
+  readonly prompt: string | ((server: RunningServer) => string);
+  /** Sent with the summary button instead of as a chat message. */
+  readonly summary?: boolean;
+  /** Puts the board somewhere before sending, like the user would. */
+  readonly before?: (server: RunningServer) => void;
+  /** Where Claude should leave the board, as boardWhere() writes it; undefined when it does not matter. */
+  readonly expect?: (server: RunningServer) => string;
+}
+
+/** The moves that cost their player the most, worst first. */
+function worstMoves(server: RunningServer) {
+  return decisiveMoments(server.board.game, server.analysis.state.positions).sort((a, b) => b.swing - a.swing);
 }
 
 const STEPS: Step[] = [
-  { prompt: "Resume en pocas líneas los momentos clave de la partida." },
-  { prompt: "Llévame a la 12ª jugada de las blancas.", expectPly: 23 },
-  { prompt: "Enséñame la 16ª jugada de las negras.", expectPly: 32 },
-  { prompt: "Ve a la jugada en la que las blancas sacrifican la dama y dibuja la amenaza.", expectPly: 31 },
-  { prompt: "¿Qué acaba de pasar en esta jugada?", userAt: 19 },
-  { prompt: "Vuelve a la posición después de 4...Bxf3.", expectPly: 8 },
+  { prompt: "(summary button)", summary: true },
+  // The Phase 0 messages, to compare with docs/phase0-results.md.
+  { prompt: "Llévame a la 12ª jugada de las blancas.", expect: () => "ply 23" },
+  { prompt: "Enséñame la 16ª jugada de las negras.", expect: () => "ply 32" },
+  { prompt: "Ve a la jugada en la que las blancas sacrifican la dama y dibuja la amenaza.", expect: () => "ply 31" },
+  { prompt: "¿Qué acaba de pasar en esta jugada?", before: (s) => s.board.navigate(19, null) },
+  { prompt: "Vuelve a la posición después de 4...Bxf3.", expect: () => "ply 8" },
+  // New in Phase 1: the user's own move, and questions that invite alternatives.
+  {
+    prompt: "He jugado gxf3 en vez de Qxf3. ¿Qué tal esta jugada?",
+    before: (s) => {
+      s.board.navigate(8, null);
+      s.board.playMove("g2f3", fenAtPly(s.board.game, 8), null);
+    },
+  },
+  { prompt: (s) => `¿Por qué ${worstMoves(s)[0]!.move} es mala?` },
+  { prompt: (s) => `¿Qué debería haber jugado en vez de ${worstMoves(s)[1]!.move}?` },
 ];
 
 interface Row {
@@ -57,156 +71,213 @@ interface Row {
   readonly lastContext: number;
   readonly outputTokens: number;
   readonly costUsd: number;
-  readonly sideModels: string;
   readonly tools: string;
-  readonly plyOk: string;
+  readonly board: string;
   readonly markers: string;
+  readonly unchecked: readonly string[];
   readonly gameContextChars: number | null;
 }
 
-const models = (process.env.KZ_MODELS ?? "opus,sonnet").split(",").map((model) => model.trim());
-const sandbox = await mkdtemp(join(tmpdir(), "kibitzer-measure-"));
-const cwd = join(sandbox, "claude-cwd");
-await mkdir(cwd, { recursive: true });
+/** What the turn's `claude` process printed, collected by the runTurn wrapper below. */
+interface TurnLog {
+  started: number;
+  startupMs: number;
+  firstTokenMs: number | null;
+  readonly usage: Map<string, Json>;
+  readonly tools: string[];
+  readonly toolResults: string[];
+  readonly gameContextIds: Set<string>;
+  gameContextChars: number | null;
+  prompt: string;
+  result: Json | null;
+}
 
-const board = new BoardStore("sample", parsePgn(SAMPLE_PGN));
-const engines = new EnginePool({ size: DEFAULT_POOL_SIZE, hashMb: DEFAULT_HASH_MB });
-const token = randomBytes(16).toString("hex");
-const handleMcp = createMcpRequestHandler({
-  token,
-  createServer: () => createChessMcpServer(createBoardToolHandlers(board, { pool: engines })),
-});
-const http = createServer((req, res) => void handleMcp(req, res));
-await new Promise<void>((resolve) => http.listen(0, "127.0.0.1", resolve));
-const mcp = await writeMcpConfig(`http://127.0.0.1:${(http.address() as AddressInfo).port}/mcp`, token);
+function newTurnLog(): TurnLog {
+  return {
+    started: performance.now(),
+    startupMs: 0,
+    firstTokenMs: null,
+    usage: new Map(),
+    tools: [],
+    toolResults: [],
+    gameContextIds: new Set(),
+    gameContextChars: null,
+    prompt: "",
+    result: null,
+  };
+}
 
-type Json = Record<string, any>;
+let turn = newTurnLog();
 
-// total_cost_usd in a resumed session is cumulative, so each turn's cost is the difference.
-let previousSessionCost = 0;
+function record(line: string): void {
+  const event = JSON.parse(line) as Json;
+  const now = performance.now() - turn.started;
+  if (event.type === "system" && event.subtype === "init") turn.startupMs = now;
+  if (event.type === "stream_event" && event.event?.delta?.type === "text_delta") turn.firstTokenMs ??= now;
+  if (event.type === "assistant") {
+    turn.usage.set(event.message.id, event.message.usage);
+    for (const block of event.message.content ?? []) {
+      if (block.type !== "tool_use") continue;
+      const name = String(block.name).replace("mcp__chess__", "");
+      const input = (block.input ?? {}) as Json;
+      const args = [input.ply, input.from_ply, input.moves && [input.moves].flat().join(" "), input.lines]
+        .filter((value) => value !== undefined && value !== "")
+        .join(", ");
+      turn.tools.push(args ? `${name}(${args})` : name);
+      if (name === "get_game_context") turn.gameContextIds.add(block.id);
+    }
+  }
+  if (event.type === "user") {
+    for (const block of event.message?.content ?? []) {
+      if (block.type !== "tool_result") continue;
+      const content = typeof block.content === "string" ? block.content : JSON.stringify(block.content);
+      turn.toolResults.push(content);
+      if (turn.gameContextIds.has(block.tool_use_id)) turn.gameContextChars = content.length;
+    }
+  }
+  if (event.type === "result") turn.result = event;
+}
 
-async function measureTurn(sessionId: string, model: string, index: number, step: Step): Promise<Row> {
-  if (step.userAt !== undefined) board.navigate(step.userAt, null);
-  const plyBefore = board.state.ply;
-  const args = buildClaudeArgs({
-    sessionId,
-    resume: index > 0,
-    mcpConfigPath: mcp.path,
-    systemPrompt: COACH_SYSTEM_PROMPT,
-    model,
-  });
-  const prompt = `${boardContext(board)}\n${MOVE_MARKER_REMINDER}\n\n${step.prompt}`;
-  const started = performance.now();
-  let startupMs = 0;
-  let firstTokenMs: number | null = null;
-  const callUsage = new Map<string, Json>();
-  const tools: string[] = [];
-  const gameContextIds = new Set<string>();
-  let gameContextChars: number | null = null;
-  let result: Json | null = null;
-
-  await runClaudeTurn({
-    args,
-    cwd,
-    prompt,
-    onEvent: () => {},
+const measuredRunTurn = (options: RunTurnOptions) => {
+  turn.started = performance.now();
+  turn.prompt = options.prompt;
+  return runClaudeTurn({
+    ...options,
     onRawLine: (line) => {
-      const event = JSON.parse(line) as Json;
-      const now = performance.now() - started;
-      if (event.type === "system" && event.subtype === "init") startupMs = now;
-      if (event.type === "stream_event" && event.event?.delta?.type === "text_delta") firstTokenMs ??= now;
-      if (event.type === "assistant") {
-        callUsage.set(event.message.id, event.message.usage);
-        for (const block of event.message.content ?? []) {
-          if (block.type !== "tool_use") continue;
-          const name = String(block.name).replace("mcp__chess__", "");
-          tools.push(block.input?.ply === undefined ? name : `${name}(${block.input.ply})`);
-          if (name === "get_game_context") gameContextIds.add(block.id);
-        }
-      }
-      if (event.type === "user") {
-        for (const block of event.message?.content ?? []) {
-          if (block.type === "tool_result" && gameContextIds.has(block.tool_use_id)) {
-            const content = block.content;
-            gameContextChars = typeof content === "string" ? content.length : JSON.stringify(content).length;
-          }
-        }
-      }
-      if (event.type === "result") result = event;
+      options.onRawLine?.(line);
+      record(line);
     },
   });
+};
 
-  const calls = [...callUsage.values()];
-  const last = calls.at(-1) ?? {};
-  const lastContext =
-    (last.input_tokens ?? 0) + (last.cache_read_input_tokens ?? 0) + (last.cache_creation_input_tokens ?? 0);
-  const finalResult = result as Json | null;
-  const modelUsage = (finalResult?.modelUsage ?? {}) as Record<string, Json>;
-  const mainModel = Object.keys(modelUsage).find((name) => name.includes(model)) ?? "";
-  const sideModels = Object.entries(modelUsage)
-    .filter(([name]) => name !== mainModel)
-    .map(([name, usage]) => `${name.replace("claude-", "")} $${Number(usage.costUSD).toFixed(4)}`)
-    .join(", ");
-  const text = String(finalResult?.result ?? "");
-  const markers = findMoveMarkers(text, board.game);
-  let plyOk = "-";
-  if (step.expectPly !== undefined) plyOk = board.state.ply === step.expectPly ? "yes" : `no (${board.state.ply})`;
-  else if (board.state.ply !== plyBefore) plyOk = `moved to ${board.state.ply}`;
+// Moves with a piece letter, a capture or castling, or a pawn move after a move number ("5.gxf3",
+// "9...b5"). A bare square ("e5") is too often a square, not a move.
+const SAN =
+  /(?<![\w[])(?:\d+\.(?:\.\.)?\s*)?(?:[KQRBN][a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?|[a-h]x[a-h][1-8](?:=[QRBN])?|O-O(?:-O)?)[+#]?|(?<![\w[])\d+\.(?:\.\.)?\s*[a-h][1-8](?:=[QRBN])?[+#]?/g;
 
-  const sessionCost = Number(finalResult?.total_cost_usd ?? 0);
-  const turnCost = sessionCost - previousSessionCost;
-  previousSessionCost = sessionCost;
-  console.log(`  [${model} #${index + 1}] ${text.replace(/\s+/g, " ").slice(0, 160)}`);
-  for (const marker of markers.filter((m) => !m.verified)) {
-    const played = board.game.plies[marker.ply - 1]?.san ?? "nothing";
-    console.log(`    unverified [[${marker.ply}: ${marker.label}]] (the game has ${played} there)`);
+function normalizeSan(san: string): string {
+  return san.replace(/^\d+\.(?:\.\.)?\s*/, "").replace(/[+#!?]+$/, "");
+}
+
+function sanMoves(text: string): Set<string> {
+  const moves = new Set<string>();
+  for (const [match] of text.matchAll(SAN)) moves.add(normalizeSan(match));
+  // Bare pawn moves in engine lines and context ("pv e4 e5"), which the pattern above skips.
+  for (const [match] of text.matchAll(/(?<![\w[])[a-h](?:x[a-h])?[1-8](?:=[QRBN])?(?![\w])/g)) moves.add(match);
+  return moves;
+}
+
+function boardWhere(server: RunningServer): string {
+  const { state } = server.board;
+  if (state.variationIndex !== null && state.variation) {
+    return `variation from ${state.variation.fromPly}, ${state.variationIndex}/${state.variation.moves.length}`;
   }
-  return {
-    step: index + 1,
-    startupMs,
-    firstTokenMs,
-    wallMs: performance.now() - started,
-    apiCalls: calls.length,
-    lastContext,
-    outputTokens: Number(finalResult?.usage?.output_tokens ?? 0),
-    costUsd: turnCost,
-    sideModels,
-    tools: tools.join(" ") || "-",
-    plyOk,
-    markers: `${markers.filter((marker) => marker.verified).length}/${markers.length}`,
-    gameContextChars,
-  };
+  return `ply ${state.ply}`;
 }
 
 const secs = (ms: number | null) => (ms === null ? "-" : (ms / 1000).toFixed(1));
 
-try {
-  for (const model of models) {
-    board.navigate(0, null);
-    previousSessionCost = 0;
-    const sessionId = randomUUID();
-    const rows: Row[] = [];
-    console.log(`\n### ${model}`);
-    for (const [index, step] of STEPS.entries()) rows.push(await measureTurn(sessionId, model, index, step));
+async function measureModel(model: ChatModel): Promise<Row[]> {
+  const home = await mkdtemp(join(tmpdir(), "kibitzer-measure-"));
+  process.env.KIBITZER_HOME = home;
+  const { startServer } = await import("../src/server/app.ts");
+  const { claudeWorkingDirectory } = await import("../src/server/paths.ts");
+  const cwd = claudeWorkingDirectory();
+  const server = await startServer({ host: "127.0.0.1", port: 0, model, runClaudeTurn: measuredRunTurn });
+  const client = new TestClient(`ws://127.0.0.1:${server.port}/ws`);
+  const rows: Row[] = [];
+  // Every move a tool or a prompt has shown Claude in this conversation counts as checked.
+  const known = new Set<string>();
+  // total_cost_usd in a resumed session is cumulative, so each turn's cost is the difference.
+  let previousSessionCost = 0;
+  try {
+    await client.nextOf("hello");
+    await server.analysis.finished();
+    for (const move of server.board.game.plies) known.add(normalizeSan(move.san));
 
-    console.log(`\n| # | Start-up s | First token s | Total s | API calls | Context (last call) | Output | Cost $ (turn) | Tools | Ply OK | Links ok/all |`);
-    console.log(`|---|---|---|---|---|---|---|---|---|---|---|`);
-    for (const row of rows) {
-      console.log(
-        `| ${row.step} | ${secs(row.startupMs)} | ${secs(row.firstTokenMs)} | ${secs(row.wallMs)} | ${row.apiCalls} | ` +
-          `${row.lastContext} | ${row.outputTokens} | ${row.costUsd.toFixed(4)} | ${row.tools} | ${row.plyOk} | ${row.markers} |`,
-      );
+    for (const [index, step] of STEPS.entries()) {
+      step.before?.(server);
+      turn = newTurnLog();
+      const asked = performance.now();
+      const prompt = typeof step.prompt === "string" ? step.prompt : step.prompt(server);
+      if (step.summary) client.send({ type: "chat.summarize", language: "es-ES" });
+      else client.send({ type: "chat.send", text: prompt });
+      const ended = await client.nextOf("chat.turnEnded");
+
+      for (const move of sanMoves(turn.prompt)) known.add(move);
+      for (const result of turn.toolResults) for (const move of sanMoves(result)) known.add(move);
+      const finalResult = turn.result as Json | null;
+      const text = String(finalResult?.result ?? "");
+      const markers = findMoveMarkers(text, server.board.game);
+      // Markers are game moves (checked by the Links column); look at the rest of the text.
+      const plain = text.replace(/(?:\d+\.(?:\.\.)?\s*)?\[\[[^\]]*\]\]/g, " ");
+      const unchecked = [...sanMoves(plain)].filter((move) => !known.has(move) && /[A-Zx]|O-O/.test(move));
+
+      const calls = [...turn.usage.values()];
+      const last = calls.at(-1) ?? {};
+      const lastContext =
+        (last.input_tokens ?? 0) + (last.cache_read_input_tokens ?? 0) + (last.cache_creation_input_tokens ?? 0);
+      const sessionCost = Number(finalResult?.total_cost_usd ?? 0);
+      const turnCost = sessionCost - previousSessionCost;
+      previousSessionCost = sessionCost;
+      const where = boardWhere(server);
+      const expected = step.expect?.(server);
+      const board =
+        expected === undefined ? where : where === expected ? `${where} ✓` : `${where} ✗ (want ${expected})`;
+
+      console.log(`\n[${model} #${index + 1}] ${prompt} (${ended.status})`);
+      console.log(`  tools: ${turn.tools.join(" ") || "-"}; board: ${board}`);
+      for (const marker of markers.filter((m) => !m.verified)) {
+        const played = server.board.game.plies[marker.ply - 1];
+        console.log(
+          `  unverified marker [[${marker.ply}: ${marker.label}]] (the game has ${played ? moveLabel(played) : "nothing"})`,
+        );
+      }
+      if (unchecked.length > 0) console.log(`  moves no tool gave: ${unchecked.join(" ")}`);
+      console.log(text.replace(/^/gm, "  | "));
+
+      rows.push({
+        step: index + 1,
+        startupMs: turn.startupMs,
+        firstTokenMs: turn.firstTokenMs,
+        wallMs: performance.now() - asked,
+        apiCalls: calls.length,
+        lastContext,
+        outputTokens: Number(finalResult?.usage?.output_tokens ?? 0),
+        costUsd: turnCost,
+        tools: turn.tools.join(", ") || "-",
+        board,
+        markers: `${markers.filter((marker) => marker.verified).length}/${markers.length}`,
+        unchecked,
+        gameContextChars: turn.gameContextChars,
+      });
     }
-    const total = rows.reduce((sum, row) => sum + row.costUsd, 0);
-    const gameContext = rows.find((row) => row.gameContextChars !== null)?.gameContextChars;
-    console.log(`\nTotal equivalent cost: $${total.toFixed(4)}; get_game_context result: ${gameContext ?? "-"} chars`);
-    const side = rows.map((row) => row.sideModels).filter(Boolean);
-    if (side.length > 0) console.log(`Side models used by Claude Code: ${side.join("; ")}`);
+  } finally {
+    client.socket.close();
+    await server.close();
+    await removeClaudeSessions(cwd);
+    await rm(home, { recursive: true, force: true });
   }
-} finally {
-  engines.close();
-  http.close();
-  await mcp.dispose();
-  await removeClaudeSessions(cwd);
-  await rm(sandbox, { recursive: true, force: true });
+  return rows;
 }
+
+const models = (process.env.KZ_MODELS ?? "sonnet,opus").split(",").map((model) => ChatModel.parse(model.trim()));
+for (const model of models) {
+  const rows = await measureModel(model);
+  console.log(`\n### ${model}\n`);
+  console.log(
+    "| # | Start-up | First token | Total | API calls | Context | Output | Cost | Tools | Board | Links | Unchecked |",
+  );
+  console.log("|---|---|---|---|---|---|---|---|---|---|---|---|");
+  for (const row of rows) {
+    console.log(
+      `| ${row.step} | ${secs(row.startupMs)} s | ${secs(row.firstTokenMs)} s | ${secs(row.wallMs)} s | ${row.apiCalls} | ` +
+        `${row.lastContext.toLocaleString("en")} | ${row.outputTokens} | $${row.costUsd.toFixed(3)} | ${row.tools} | ` +
+        `${row.board} | ${row.markers} | ${row.unchecked.join(" ") || "0"} |`,
+    );
+  }
+  const total = rows.reduce((sum, row) => sum + row.costUsd, 0);
+  const contextChars = rows.find((row) => row.gameContextChars !== null)?.gameContextChars;
+  console.log(`\nTotal: $${total.toFixed(3)}. get_game_context: ${contextChars ?? "-"} characters.`);
+}
+process.exit(0);
