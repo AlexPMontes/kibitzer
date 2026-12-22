@@ -7,12 +7,21 @@ import type { Color } from "../../shared/game.ts";
 import type { Arrow } from "../../shared/protocol.ts";
 import styles from "./Board.module.css";
 
+/** Stockfish's verdict on the move shown, drawn on the corner of the square it went to. */
+export interface SquareBadge {
+  readonly square: string;
+  /** "?!", "?" or "??". */
+  readonly symbol: string;
+  readonly color: string;
+}
+
 export interface BoardProps {
   readonly fen: string;
   readonly lastMove: readonly [string, string] | null;
   readonly orientation: Color;
   readonly check: boolean;
-  /** Arrows drawn by Claude; the user cannot draw on this board. */
+  readonly badge: SquareBadge | null;
+  /** Arrows to draw; the user cannot draw on this board. */
   readonly arrows: readonly Arrow[];
   /**
    * The moves the user may play here (from square to destination squares), or null for a board
@@ -22,8 +31,16 @@ export interface BoardProps {
   readonly onMove: (from: string, to: string) => boolean;
 }
 
+/** Drawn in a square of 100 by 100. */
+function badgeSvg({ symbol, color }: SquareBadge): string {
+  return (
+    `<circle cx="80" cy="20" r="19" fill="${color}" stroke="#fff" stroke-width="3"/>` +
+    `<text x="80" y="29" text-anchor="middle" font-family="system-ui, sans-serif" font-size="25" font-weight="800" fill="#fff">${symbol}</text>`
+  );
+}
+
 /** Chessground board driven by props; the user can play the legal moves it is given. */
-export function Board({ fen, lastMove, orientation, check, arrows, moves, onMove }: BoardProps) {
+export function Board({ fen, lastMove, orientation, check, badge, arrows, moves, onMove }: BoardProps) {
   const elementRef = useRef<HTMLDivElement>(null);
   const apiRef = useRef<Api | null>(null);
   // Chessground keeps the callback it was created with: it reads the latest props through refs.
@@ -78,8 +95,10 @@ export function Board({ fen, lastMove, orientation, check, arrows, moves, onMove
       dest: arrow.to as Key,
       brush: arrow.color,
     }));
+    // Last, so it is drawn over the arrows.
+    if (badge) shapes.push({ orig: badge.square as Key, customSvg: { html: badgeSvg(badge) } });
     apiRef.current?.setAutoShapes(shapes);
-  }, [arrows]);
+  }, [arrows, badge]);
 
   return (
     <div className={styles.frame}>

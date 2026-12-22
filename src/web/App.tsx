@@ -4,6 +4,7 @@ import { clocksAt } from "../shared/clock.ts";
 import { fenAtPly, moveLabel, type Color, type Game } from "../shared/game.ts";
 import { EvalBar } from "./analysis/EvalBar.tsx";
 import { EvalGraph } from "./analysis/EvalGraph.tsx";
+import { JUDGEMENT_COLOR } from "./analysis/evalView.ts";
 import { useAnnotations } from "./analysis/useAnnotations.ts";
 import { Board } from "./board/Board.tsx";
 import { MoveList } from "./board/MoveList.tsx";
@@ -126,6 +127,21 @@ function AnalysisView({ game }: { game: Game }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [game]);
 
+  // A mistake of the game shows on the board: its mark, and the better move until Claude draws something.
+  const mark = view.inVariation ? null : (annotations.marks[ply - 1] ?? null);
+  const badge = useMemo(
+    () => (mark && move ? { square: move.to, symbol: mark.symbol, color: JUDGEMENT_COLOR[mark.judgement] } : null),
+    [mark, move],
+  );
+  const best = mark ? (annotations.moves[ply - 1]?.best ?? null) : null;
+  const arrows = useMemo(
+    () =>
+      best && view.arrows.length === 0
+        ? [{ from: best.slice(0, 2), to: best.slice(2, 4), color: "green" as const }]
+        : view.arrows,
+    [best, view.arrows],
+  );
+
   const clocks = clocksAt(game, ply);
   const toMove: Color = view.fen.split(" ")[1] === "b" ? "black" : "white";
   const player = (color: Color) => (
@@ -151,7 +167,8 @@ function AnalysisView({ game }: { game: Game }) {
           lastMove={move ? [move.from, move.to] : null}
           orientation={orientation}
           check={move ? /[+#]$/.test(move.san) : false}
-          arrows={view.arrows}
+          badge={badge}
+          arrows={arrows}
           moves={moves}
           onMove={(from, to) => playDroppedMove(view.fen, from, to)}
         />
