@@ -2,6 +2,7 @@ import { annotateGame } from "../../shared/annotate.ts";
 import { JUDGEMENT_SYMBOL, winPercent } from "../../shared/classify.ts";
 import { fenAtPly, moveLabel, uciToSan, type Color, type Game } from "../../shared/game.ts";
 import type { PositionAnalysis } from "../../shared/protocol.ts";
+import { formatEvaluation } from "../engine/evaluate.ts";
 
 /** What the user sees in the chat when they ask for a summary. */
 export const SUMMARY_REQUEST_TEXT = "Summarize this game";
@@ -21,6 +22,9 @@ export interface SummaryMoment {
   /** The mover's winning chances (0-100) before and after the move. */
   readonly before: number;
   readonly after: number;
+  /** Stockfish's evaluation before and after the move, as get_game_context writes it ("-0.42"). */
+  readonly evalBefore: string;
+  readonly evalAfter: string;
   /** "??", "?", "?!" or "" for an unmarked move. */
   readonly mark: string;
   /** The engine's move instead, in SAN, for marked moves. */
@@ -51,6 +55,8 @@ export function decisiveMoments(game: Game, positions: readonly (PositionAnalysi
         swing: Math.round(swing),
         before: Math.round(chancesBefore),
         after: Math.round(chancesAfter),
+        evalBefore: formatEvaluation(before.eval),
+        evalAfter: formatEvaluation(after.eval),
         mark: note.judgement ? JUDGEMENT_SYMBOL[note.judgement] : "",
         best: note.best ? uciToSan(fenAtPly(game, move.ply - 1), note.best) : null,
       },
@@ -79,14 +85,14 @@ export function summaryInstruction(
     const mark = moment.mark ? ` ${moment.mark}` : "";
     const best = moment.best ? `; best was ${moment.best}` : "";
     return (
-      `- ply ${moment.ply}: ${moment.move}${mark} (${player}): the mover's winning chances went from ` +
-      `${moment.before}% to ${moment.after}%${best}`
+      `- ply ${moment.ply}: ${moment.move}${mark} (${player}): eval ${moment.evalBefore} → ${moment.evalAfter} ` +
+      `(the mover's winning chances ${moment.before}% → ${moment.after}%)${best}`
     );
   });
   return [
     `The user pressed "${SUMMARY_REQUEST_TEXT}". Write a short summary of the game, in the user's language (their browser is set to "${language}"):`,
     "1. The result and how the game was decided, in one or two sentences.",
-    "2. The 3 or 4 decisive moments, one short paragraph each: the move as [[ply: SAN]], what happened, how much it changed the evaluation, and what was better.",
+    "2. The 3 or 4 decisive moments, one short paragraph each: the move as [[ply: SAN]], what happened, how much it changed the evaluation (quote the evals below exactly as written), and what was better.",
     "3. One or two lessons the user can apply in their next games.",
     "Base it on get_game_context and board facts; do not show a variation for every moment (the user can ask). Taking the board to the most important moment is enough.",
     moments.length > 0

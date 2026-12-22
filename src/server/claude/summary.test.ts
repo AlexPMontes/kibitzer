@@ -32,7 +32,9 @@ describe("game summary", () => {
   it("asks for the summary in the user's language, naming whose moves they were", () => {
     const text = summaryInstruction(game, positions(), "black", "es-ES");
     expect(text).toContain('their browser is set to "es-ES"');
-    expect(text).toMatch(/- ply 24: 12\.\.\.Rd8 \?\? \(you\): the mover's winning chances went from 50% to \d+%/);
+    expect(text).toMatch(
+      /- ply 24: 12\.\.\.Rd8 \?\? \(you\): eval \+0\.00 → \+6\.00 \(the mover's winning chances 50% → \d+%\)/,
+    );
     expect(text).toMatch(/- ply 25: 13\.Rxd7 [^\n]*\(opp\)/);
     expect(
       summaryInstruction(
