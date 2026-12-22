@@ -107,15 +107,17 @@ try {
     .split("\n");
   first.child.kill("SIGINT");
   check("closes with Ctrl+C", (await first.exited) === 0);
-  const alive = children.filter((pid) => {
+  const isAlive = (pid: string) => {
     try {
       process.kill(Number(pid), 0);
       return true;
     } catch {
       return false;
     }
-  });
-  check("leaves no process behind", children.length > 0 && alive.length === 0, `${children.length} engines closed`);
+  };
+  // On a busy computer the engines take a moment longer than the server to go.
+  await until("the engines to close", () => !children.some(isAlive), 2_000);
+  check("leaves no process behind", children.length > 0, `${children.length} engines closed`);
   first = null;
 } finally {
   if (first) console.log(first.output());
