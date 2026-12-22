@@ -23,6 +23,14 @@ export class TestClient {
     return new Promise((resolve) => this.#waiters.push(resolve));
   }
 
+  /** The next message of this type, skipping others (such as evaluations arriving meanwhile). */
+  async nextOf<T extends ServerMessage["type"]>(type: T): Promise<Extract<ServerMessage, { type: T }>> {
+    for (;;) {
+      const message = await this.next();
+      if (message.type === type) return message as Extract<ServerMessage, { type: T }>;
+    }
+  }
+
   send(message: unknown): void {
     this.socket.send(JSON.stringify(message));
   }

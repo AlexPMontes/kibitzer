@@ -95,6 +95,10 @@ export const PositionAnalysis = z.object({
 });
 export type PositionAnalysis = z.infer<typeof PositionAnalysis>;
 
+/** Stockfish's verdict on a position outside the game (a variation), by FEN. */
+export const PositionEvaluation = z.object({ fen: z.string(), position: PositionAnalysis });
+export type PositionEvaluation = z.infer<typeof PositionEvaluation>;
+
 /** The whole-game analysis: one entry per ply (0 = start position), null until analysed. */
 export const AnalysisState = z.object({
   nodes: z.number().int(),
@@ -110,6 +114,8 @@ export const OpenGame = z.object({
   board: BoardState,
   chat: ChatState,
   analysis: AnalysisState,
+  /** Positions of variations evaluated so far. */
+  evaluations: z.array(PositionEvaluation),
 });
 export type OpenGame = z.infer<typeof OpenGame>;
 
@@ -133,6 +139,17 @@ export const ClientMessage = z.discriminatedUnion("type", [
     gameId: GameId,
     fromPly: z.number().int().min(0),
     moves: z.array(z.string().max(12)).min(1).max(MAX_VARIATION_PLIES),
+  }),
+  /**
+   * The user played a move on the board, seeing `fen`. The server follows the game or the
+   * variation, or starts one; a move on a position the board no longer shows is ignored.
+   */
+  z.object({
+    type: z.literal("board.playMove"),
+    gameId: GameId,
+    uci: z.string().regex(/^[a-h][1-8][a-h][1-8][qrbn]?$/),
+    fen: z.string().max(100),
+    seq: z.number().int(),
   }),
   z.object({ type: z.literal("chat.send"), text: z.string().trim().min(1).max(MAX_CHAT_MESSAGE_LENGTH) }),
   z.object({ type: z.literal("chat.cancel") }),
@@ -161,6 +178,8 @@ export const ServerMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("game.orientation"), gameId: GameId, orientation: Orientation }),
   /** One more position of the open game was analysed. */
   z.object({ type: z.literal("analysis.position"), gameId: GameId, ply: z.number().int().min(0), position: PositionAnalysis }),
+  /** Stockfish evaluated a position the board shows outside the game. */
+  z.object({ type: z.literal("position.eval"), gameId: GameId, ...PositionEvaluation.shape }),
   z.object({ type: z.literal("analysis.failed"), gameId: GameId, reason: z.string() }),
   /** Sent only to the client whose game.import or game.open failed. */
   z.object({ type: z.literal("game.rejected"), reason: z.string() }),

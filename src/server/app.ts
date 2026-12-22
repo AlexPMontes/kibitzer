@@ -15,6 +15,7 @@ import type { Color } from "../shared/game.ts";
 import { BoardStore } from "./boardStore.ts";
 import { createBoardToolHandlers } from "./boardTools.ts";
 import { GameAnalysis } from "./analysis/gameAnalysis.ts";
+import { ViewEvaluator } from "./analysis/viewEvaluator.ts";
 import { EVALUATE_NODES } from "./engine/evaluate.ts";
 import { DEFAULT_HASH_MB, DEFAULT_POOL_SIZE, EnginePool } from "./engine/pool.ts";
 import { ChatLog } from "./chatLog.ts";
@@ -73,6 +74,8 @@ interface ActiveGame {
   readonly log: ChatLog;
   readonly room: ChatRoom;
   readonly analysis: GameAnalysis;
+  /** Evaluates the variation positions the board shows. */
+  readonly evaluator: ViewEvaluator;
   readonly unsubscribe: () => void;
 }
 
@@ -113,7 +116,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
           {
             pool: engines,
             nodes: engineNodes,
-            known: (fen) => active.analysis.lookup(fen),
+            known: (fen) => active.analysis.lookup(fen) ?? active.evaluator.lookup(fen),
           },
           {
             side: () => active.side,
@@ -162,7 +165,6 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       model: () => settings.current.model,
       broadcast,
     });
-    const unsubscribe = board.subscribe((state, origin) => broadcast({ type: "board.state", board: state, origin }));
     const analysis = await GameAnalysis.load({
       game: loaded.game,
       pool: engines,
@@ -170,6 +172,17 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       file: join(kibitzerHome(), "analysis", `${loaded.id}.json`),
       onPosition: (ply, position) => broadcast({ type: "analysis.position", gameId: loaded.id, ply, position }),
       onFailed: (reason) => broadcast({ type: "analysis.failed", gameId: loaded.id, reason }),
+    });
+    // Variations (Claude's or the user's own moves) are evaluated as the board shows them.
+    const evaluator = new ViewEvaluator({
+      pool: engines,
+      nodes: engineNodes,
+      known: (fen) => analysis.lookup(fen),
+      onEvaluated: (fen, position) => broadcast({ type: "position.eval", gameId: loaded.id, fen, position }),
+    });
+    const unsubscribe = board.subscribe((state, origin) => {
+      broadcast({ type: "board.state", board: state, origin });
+      evaluator.show(state.variationIndex === null ? null : board.view.fen);
     });
     return {
       id: loaded.id,
@@ -180,6 +193,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       log,
       room,
       analysis,
+      evaluator,
       unsubscribe,
     };
   }
@@ -189,6 +203,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     board: active.board.state,
     chat: active.room.state,
     analysis: active.analysis.state,
+    evaluations: active.evaluator.entries(),
   });
 
   const startAnalysis = () => {
@@ -212,6 +227,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         // The previous game's last chat events reach the tabs before the switch.
         await previous.room.close();
         await previous.analysis.stop();
+        previous.evaluator.stop();
         previous.unsubscribe();
         await previous.log.flush();
         active = await activate(loaded);
@@ -252,6 +268,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         case "board.viewVariation":
           if (message.gameId === active.id) {
             active.board.viewVariation(message.variationId, message.index, { clientId, seq: message.seq });
+          }
+          break;
+        case "board.playMove":
+          if (message.gameId === active.id) {
+            active.board.playMove(message.uci, message.fen, { clientId, seq: message.seq });
           }
           break;
         case "board.showVariation":
@@ -357,6 +378,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     close: async () => {
       await switching;
       await active.room.close();
+      active.evaluator.stop();
       await active.analysis.stop();
       for (const client of clients) client.terminate();
       wss.close();

@@ -1,6 +1,6 @@
 import { clampPly, fenAtPly, moveLabel, type Game, type GamePly } from "../shared/game.ts";
 import type { Arrow, BoardOrigin, BoardState } from "../shared/protocol.ts";
-import { playVariation, VariationError } from "../shared/variation.ts";
+import { boardMove, playVariation, VariationError } from "../shared/variation.ts";
 
 export type BoardListener = (state: BoardState, origin: BoardOrigin | null) => void;
 
@@ -89,6 +89,35 @@ export class BoardStore {
     if (variation === null || variation.id !== id) return this.#update({}, origin);
     const shown = Math.min(Math.max(1, Math.trunc(index)), variation.moves.length);
     return this.#update({ ply: variation.fromPly, variationIndex: shown, arrows: [] }, origin);
+  }
+
+  /**
+   * The user played `uci` on the board, seeing `fen`: it follows the game or the variation if it
+   * is their next move, otherwise it starts a variation (or rewrites the current one from the
+   * move shown). A move made on a position the board no longer shows, or an illegal one, changes
+   * nothing, but still notifies so the browser that sent it puts its board back.
+   */
+  playMove(uci: string, fen: string, origin: BoardOrigin | null): BoardState {
+    const { view } = this;
+    if (view.fen !== fen) return this.#update({}, origin);
+    let move;
+    try {
+      move = boardMove(
+        this.game,
+        {
+          ply: this.#state.ply,
+          variationMoves: this.#state.variation ? this.#variationMoves : null,
+          variationIndex: this.#state.variationIndex,
+        },
+        uci,
+      );
+    } catch (error) {
+      if (error instanceof VariationError) return this.#update({}, origin);
+      throw error;
+    }
+    if (move.kind === "game") return this.navigate(move.ply, origin);
+    if (move.kind === "step") return this.viewVariation(this.#state.variation!.id, move.index, origin);
+    return this.showVariation(move.fromPly, move.moves, origin);
   }
 
   /** Replaces the arrows on the current position (an empty list clears them). */

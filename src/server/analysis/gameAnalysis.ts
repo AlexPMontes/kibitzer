@@ -26,7 +26,7 @@ export interface GameAnalysisOptions {
 }
 
 /** What a game-over position counts as: its result, with no move to play. */
-function overPosition(fen: string): PositionAnalysis | null {
+export function overPosition(fen: string): PositionAnalysis | null {
   const over = gameOverIn(fen);
   if (!over) return null;
   const winner = over.gameOver === "checkmate" ? (over.result === "1-0" ? "white" : "black") : null;

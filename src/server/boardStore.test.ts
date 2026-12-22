@@ -68,3 +68,63 @@ describe("boardContext", () => {
     );
   });
 });
+
+describe("BoardStore.playMove", () => {
+  const at = (store: BoardStore) => store.view.fen;
+
+  it("follows the game, branches off it, steps through the variation and rewrites it", () => {
+    const store = board();
+    store.navigate(22, null);
+    store.playMove("e1c1", at(store), null); // 12.O-O-O, the game's move
+    expect(store.state).toMatchObject({ ply: 23, variationIndex: null, variation: null });
+
+    store.playMove("e7e6", at(store), null); // 12...Qe6 instead of 12...Rd8
+    expect(store.state).toMatchObject({
+      ply: 23,
+      variation: { id: 1, fromPly: 23, moves: ["Qe6"] },
+      variationIndex: 1,
+    });
+    store.playMove("b5d7", at(store), null);
+    expect(store.state).toMatchObject({ variation: { id: 2, moves: ["Qe6", "Bxd7+"] }, variationIndex: 2 });
+
+    // Back one move, then the variation's own next move only steps.
+    store.viewVariation(2, 1, null);
+    store.playMove("b5d7", at(store), null);
+    expect(store.state).toMatchObject({ variation: { id: 2 }, variationIndex: 2 });
+
+    // Back one move and something else: the line is rewritten from there.
+    store.viewVariation(2, 1, null);
+    store.playMove("d1d7", at(store), null);
+    expect(store.state).toMatchObject({ variation: { id: 3, moves: ["Qe6", "Rxd7"] }, variationIndex: 2 });
+  });
+
+  it("ignores, but answers, illegal moves and moves on a position the board no longer shows", () => {
+    const store = board();
+    const seen: (number | null)[] = [];
+    store.subscribe((_state, origin) => seen.push(origin?.seq ?? null));
+    const before = store.state;
+    store.playMove("e2e5", at(store), { clientId: "tab", seq: 1 });
+    store.playMove("e2e4", "8/8/8/8/8/8/8/8 w - - 0 1", { clientId: "tab", seq: 2 });
+    expect(store.state).toMatchObject({ ply: before.ply, variation: null, variationIndex: null });
+    expect(seen).toEqual([1, 2]);
+  });
+
+  it("promotes", () => {
+    const store = new BoardStore("promotion", parsePgn('[FEN "7k/P7/8/8/8/8/8/K7 w - - 0 1"]\n[SetUp "1"]\n\n1. Kb2'));
+    store.playMove("a7a8q", at(store), null);
+    expect(store.state.variation?.moves).toEqual(["a8=Q+"]);
+  });
+
+  it("stops a variation from growing past its limit", () => {
+    const store = board();
+    store.showVariation(
+      0,
+      Array.from({ length: 30 }, (_, i) => ["Nf3", "Nf6", "Ng1", "Ng8"][i % 4]!),
+      null,
+    );
+    expect(store.state.variationIndex).toBe(30);
+    store.playMove("g1f3", at(store), null);
+    expect(store.state.variationIndex).toBe(30);
+    expect(store.state.variation?.moves).toHaveLength(30);
+  });
+});

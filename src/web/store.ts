@@ -10,6 +10,7 @@ import {
   type GameSummary,
   type OpenGame,
   type Orientation,
+  type PositionAnalysis,
 } from "../shared/protocol.ts";
 import {
   applyLocalNavigate,
@@ -34,6 +35,8 @@ interface AppState {
   readonly orientation: Orientation;
   /** Stockfish's analysis of the open game, filling in as it runs. */
   readonly analysis: AnalysisState | null;
+  /** Stockfish's verdicts on variation positions, by FEN. */
+  readonly evaluations: Readonly<Record<string, PositionAnalysis>>;
   /** Saved games, most recently opened first. */
   readonly games: readonly GameSummary[];
   /** This tab asked to open a game and is waiting for it. */
@@ -84,6 +87,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   game: null,
   orientation: "white",
   analysis: null,
+  evaluations: {},
   games: [],
   opening: false,
   gameNotice: null,
@@ -190,6 +194,7 @@ function openGameState(open: OpenGame) {
     playback: null,
     chat: open.chat,
     analysis: open.analysis,
+    evaluations: Object.fromEntries(open.evaluations.map(({ fen, position }) => [fen, position])),
   };
 }
 
@@ -238,6 +243,11 @@ function handleMessage(data: unknown): void {
       const positions = [...analysis.positions];
       positions[message.ply] = message.position;
       useAppStore.setState({ analysis: { ...analysis, positions } });
+      break;
+    }
+    case "position.eval": {
+      const { evaluations, gameId } = useAppStore.getState();
+      if (message.gameId === gameId) useAppStore.setState({ evaluations: { ...evaluations, [message.fen]: message.position } });
       break;
     }
     case "analysis.failed": {
