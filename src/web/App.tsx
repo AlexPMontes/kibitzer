@@ -149,10 +149,14 @@ function AnalysisView({ game }: { game: Game }) {
         {view.inVariation && view.variation && (
           <div className={styles.variationBar} role="status">
             <span className={styles.variationLabel}>
-              {replaced ? `Instead of ${moveLabel(replaced)}` : "After the game"}
+              {/* Where you are in the line comes first: the rest may be cut short in a narrow column. */}
+              <span className={styles.variationStep} title="Move of the variation shown on the board">
+                {view.variation.index ?? 0}/{view.variation.moves.length}
+              </span>{" "}
+              {replaced ? `instead of ${moveLabel(replaced)}` : "after the game"}
             </span>
             <button type="button" onClick={leaveVariation} title="Back to the game (Esc)">
-              ↩ Back to the game
+              ↩ Game
             </button>
           </div>
         )}

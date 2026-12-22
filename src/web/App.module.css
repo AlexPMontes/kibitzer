@@ -86,6 +86,11 @@
   text-overflow: ellipsis;
 }
 
+.variationStep {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .variationBar button {
   flex-shrink: 0;
   white-space: nowrap;
