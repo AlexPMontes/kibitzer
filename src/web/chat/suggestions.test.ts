@@ -20,4 +20,10 @@ describe("suggested questions", () => {
       "How could I have punished 6.d3?",
     ]);
   });
+
+  it("does not offer again what was already asked", () => {
+    const mine = { label: "8...Kg8", color: "black", judgement: "blunder" } as const;
+    const asked = ["Why is 8...Kg8 a blunder?"];
+    expect(suggestedQuestions({ ...base, empty: false, mistake: mine, asked })).toEqual([]);
+  });
 });

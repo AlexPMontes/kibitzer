@@ -272,7 +272,10 @@ export function Chat({ game, mistake }: ChatProps) {
   const lastModel = modelLabel(chat.model);
 
   const empty = chat.messages.length === 0;
-  const questions = suggestedQuestions({ empty, side, winner: winnerOf(game), mistake });
+  const asked = chat.messages
+    .filter((message) => message.role === "user")
+    .flatMap((message) => message.parts.map((part) => (part.type === "text" ? part.text : "")));
+  const questions = suggestedQuestions({ empty, asked, side, winner: winnerOf(game), mistake });
 
   return (
     <section className={styles.chat}>

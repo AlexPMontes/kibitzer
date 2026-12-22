@@ -4,6 +4,8 @@ import type { Color } from "../../shared/game.ts";
 export interface SuggestionContext {
   /** Nothing asked yet about this game. */
   readonly empty: boolean;
+  /** What the user wrote so far: a question already asked is not offered again. */
+  readonly asked?: readonly string[];
   readonly side: Color | null;
   readonly winner: Color | "draw" | null;
   /** The game move on the board, when Stockfish marked it. */
@@ -17,7 +19,7 @@ const A_MISTAKE: Record<Judgement, string> = {
 };
 
 /** Questions worth one click: about the mistake on the board first, then about the whole game. */
-export function suggestedQuestions({ empty, side, winner, mistake }: SuggestionContext): string[] {
+export function suggestedQuestions({ empty, asked = [], side, winner, mistake }: SuggestionContext): string[] {
   const questions: string[] = [];
   if (mistake) {
     questions.push(`Why is ${mistake.label} ${A_MISTAKE[mistake.judgement]}?`);
@@ -32,5 +34,5 @@ export function suggestedQuestions({ empty, side, winner, mistake }: SuggestionC
     }
     if (side !== null) questions.push("What should I practise after this game?");
   }
-  return questions;
+  return questions.filter((question) => !asked.includes(question));
 }
