@@ -18,6 +18,18 @@ npm run dev
 Then open http://127.0.0.1:5173 and type your chess.com username to see your games, or paste a
 game's PGN. Your games, chats and settings stay on your computer, in `~/.kibitzer`.
 
+To run it as users will, on a single port and without Vite:
+
+```sh
+npm run build
+npm start
+```
+
+`npm run e2e:package` packs it, installs it in an empty folder and tries it as a new user would.
+
+If you have an `ANTHROPIC_API_KEY` in your environment and are logged in to Claude Code, Kibitzer
+uses your login and leaves the key out, so the chat is not billed per use.
+
 ## License
 
 [GPL-3.0-or-later](LICENSE).

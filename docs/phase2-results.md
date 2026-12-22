@@ -84,3 +84,26 @@ Not legal advice: a reading of the public pages on this date. They have changed 
 - Left out: chess.com's accuracies (10 of 81 games this month had them), search and filters.
 - Checked with the tests, the web build, and the server on a copy of real data without network: the
   four games opened so far were matched to the list. The new layout was not looked at in a browser.
+
+## Step 3: one-command install
+
+- `kibitzer` starts one server on one port (4848, or the next free one) with the built web app, and
+  opens the browser. Options: `--port`, `--no-open`, `--version`, `--help`.
+- The package has no dependencies: Vite bundles the server into one file, with the licences of what
+  it contains. 1.7 MB to download, 3.8 MB installed. It starts in about 0.2 s.
+- Start-up says whether Claude Code is there and logged in. Without it the board and Stockfish still
+  work, and the chat explains how to log in when a message is sent.
+- `ANTHROPIC_API_KEY`: `claude -p` prefers it to the user's login, which would bill them per use
+  without saying. It is left out when the user is logged in; when it is all there is, it is used and
+  start-up says so. With `ANTHROPIC_BASE_URL` set the environment is left as it is.
+- A second start finds the first (`~/.kibitzer/server.json`, checked against `/health`) and opens
+  it, so two servers never share the same files. This includes the `npm run dev` one.
+- Ctrl+C saves and closes the engines and Claude.
+
+Checked with `npm run e2e:package` (install in an empty folder and an empty home, page, analysis,
+chat without login, second start, Ctrl+C), with `npx` in a real terminal in the middle of an
+analysis, and with one real Claude turn that moved the board while a false API key was set.
+
+Not checked: a real API key, a separate user account, Linux and Windows. On Windows, a Claude Code
+installed through npm (`claude.cmd`) is probably not found. Publishing to npm waits for the README
+(step 5); `private` stays in package.json until then.
