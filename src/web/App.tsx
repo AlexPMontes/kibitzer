@@ -1,5 +1,6 @@
-import { useEffect } from "react";
-import { moveLabel, playerName, type Game } from "../shared/game.ts";
+import { Chess } from "chess.js";
+import { useEffect, useMemo } from "react";
+import { fenAtPly, moveLabel, playerName, type Game } from "../shared/game.ts";
 import { EvalBar } from "./analysis/EvalBar.tsx";
 import { EvalGraph } from "./analysis/EvalGraph.tsx";
 import { useAnnotations } from "./analysis/useAnnotations.ts";
@@ -63,6 +64,22 @@ function step(delta: number): void {
   navigate(board.ply + delta);
 }
 
+/** Legal moves in `fen`, as chessground wants them: from square to destinations. */
+function legalMoves(fen: string): Map<string, string[]> {
+  const moves = new Map<string, string[]>();
+  for (const move of new Chess(fen).moves({ verbose: true })) {
+    moves.set(move.from, [...(moves.get(move.from) ?? []), move.to]);
+  }
+  return moves;
+}
+
+/** A move dropped on the board, as UCI: pawns reaching the last rank become queens. */
+function playDroppedMove(fen: string, from: string, to: string): boolean {
+  const piece = new Chess(fen).get(from as Parameters<Chess["get"]>[0]);
+  const promotes = piece?.type === "p" && (to[1] === "8" || to[1] === "1");
+  return useAppStore.getState().playMove(`${from}${to}${promotes ? "q" : ""}`);
+}
+
 /** Back to the game, at the move the variation starts from. */
 function leaveVariation(): void {
   const { board, navigate } = useAppStore.getState();
@@ -79,6 +96,10 @@ function AnalysisView({ game }: { game: Game }) {
   const view = useBoardView(game);
   useVariationPlayback();
   const { ply, move } = view;
+  const playing = useAppStore((state) => state.playback !== null);
+  const evaluations = useAppStore((state) => state.evaluations);
+  // While a variation plays on its own, the board only shows.
+  const moves = useMemo(() => (playing ? null : legalMoves(view.fen)), [playing, view.fen]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -110,9 +131,13 @@ function AnalysisView({ game }: { game: Game }) {
   return (
     <div className={styles.layout}>
       <section className={styles.boardColumn}>
-        {/* Variation positions have no evaluation yet: the bar waits (step 9 evaluates them). */}
+        {/* Variation positions are evaluated by the server as they are shown: pending until then. */}
         <EvalBar
-          evaluation={view.inVariation ? null : (annotations.evaluations[ply] ?? null)}
+          evaluation={
+            view.inVariation && view.fen !== fenAtPly(game, ply)
+              ? (evaluations[view.fen]?.eval ?? null)
+              : (annotations.evaluations[ply] ?? null)
+          }
           orientation={orientation}
         />
         <Board
@@ -121,6 +146,8 @@ function AnalysisView({ game }: { game: Game }) {
           orientation={orientation}
           check={move ? /[+#]$/.test(move.san) : false}
           arrows={view.arrows}
+          moves={moves}
+          onMove={(from, to) => playDroppedMove(view.fen, from, to)}
         />
       </section>
 

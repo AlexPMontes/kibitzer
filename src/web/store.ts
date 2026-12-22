@@ -13,11 +13,13 @@ import {
   type PositionAnalysis,
 } from "../shared/protocol.ts";
 import {
+  applyLocalMove,
   applyLocalNavigate,
   applyLocalVariation,
   applyServerState,
   INITIAL_LOCAL_BOARD,
   localBoardFrom,
+  localFen,
   type LocalBoard,
 } from "./sync.ts";
 
@@ -60,6 +62,11 @@ interface AppState {
   viewVariation(index: number): void;
   /** Asks the server to show a variation again (from a chat tool chip). */
   showVariation(fromPly: number, moves: readonly string[]): void;
+  /**
+   * The user played `uci` (like "e2e4") on the board: shown at once, and sent to the server.
+   * False if it cannot be played there, so the board puts the piece back.
+   */
+  playMove(uci: string): boolean;
   /** Advances the playback of a new variation by one move. */
   tickPlayback(): void;
   sendChat(text: string): boolean;
@@ -163,6 +170,15 @@ export const useAppStore = create<AppState>()((set, get) => ({
     const { gameId, status } = get();
     if (gameId === null || status !== "open") return;
     sendMessage({ type: "board.showVariation", gameId, fromPly, moves: [...moves] });
+  },
+  playMove(uci) {
+    const { game, gameId, board, status } = get();
+    if (!game || gameId === null || status !== "open") return false;
+    const next = applyLocalMove(board, game, uci);
+    if (!next) return false;
+    set({ board: next, playback: null });
+    sendMessage({ type: "board.playMove", gameId, uci, fen: localFen(game, board), seq: next.sentSeq });
+    return true;
   },
   tickPlayback() {
     const { playback, board } = get();

@@ -282,3 +282,26 @@ move (42...Rxd6).
   was a blunder, the mate): every factual claim checked against the analysis and the board was
   right, including "Nd4, supported by e5 and Bc5" and "two minor pieces for rook and pawn" in
   Stockfish's line after 14.b4. 12-16 s per answer.
+
+## Step 9: try your own moves (2026-12-22)
+
+- Where you are in a variation now shows: the move on the board is highlighted in the variation
+  row (a CSS rule had been resetting it) and the banner starts with a counter, "2/4 instead of
+  32.Rf3".
+- The board takes moves. A dropped piece follows the game if it is the game's next move, steps
+  on in the variation if it is the variation's next move, and otherwise branches off: a new
+  variation from the game, or the shown part of the current one plus the move (as on lichess).
+  The browser shows it at once; the server re-checks it (`board.playMove`, with the FEN the user
+  saw, so a move on a position the board has left is ignored). Pawns promote to a queen.
+  Variations can be 30 plies long.
+- The server evaluates the position the board shows in any variation (the user's or Claude's) at
+  the usual 1,000,000 nodes, cancelling searches the user has moved past, and remembers the
+  results; `evaluate_position` reads the same cache. The bar shows "…" for under a second, then
+  the evaluation.
+- Browser check on the author's white game: Rfb8 instead of 32.Rf3 showed +3.48 at once; Qf7,
+  stepping back, Qe7 instead (line rewritten), Esc back to the game and playing the game's own
+  32.Rf3 (just follows the game) all behaved. Asked "I moved Rfb8 instead of Rf3, how is it? how
+  do I go on?", Sonnet saw the variation, extended it with Stockfish's line (Qf7 R1b7 Be7 Ra8
+  Qf6 Raa7) and explained the pins on the seventh rank correctly.
+- Known gap: `evaluate_position` with `lines` 2 or 3 runs a multi-line search, whose first line
+  can differ from the one-line evaluation the bar shows (+2.8 against +3.48 for Rfb8).

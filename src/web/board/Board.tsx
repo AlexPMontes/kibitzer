@@ -14,21 +14,40 @@ export interface BoardProps {
   readonly check: boolean;
   /** Arrows drawn by Claude; the user cannot draw on this board. */
   readonly arrows: readonly Arrow[];
+  /**
+   * The moves the user may play here (from square to destination squares), or null for a board
+   * that only shows. A move goes to `onMove`; if that returns false the piece goes back.
+   */
+  readonly moves: ReadonlyMap<string, readonly string[]> | null;
+  readonly onMove: (from: string, to: string) => boolean;
 }
 
-/** Read-only chessground board driven by props. */
-export function Board({ fen, lastMove, orientation, check, arrows }: BoardProps) {
+/** Chessground board driven by props; the user can play the legal moves it is given. */
+export function Board({ fen, lastMove, orientation, check, arrows, moves, onMove }: BoardProps) {
   const elementRef = useRef<HTMLDivElement>(null);
   const apiRef = useRef<Api | null>(null);
+  // Chessground keeps the callback it was created with: it reads the latest props through refs.
+  const latest = useRef({ fen, onMove });
+  latest.current = { fen, onMove };
 
   useEffect(() => {
     const element = elementRef.current;
     if (!element) return;
     const api = Chessground(element, {
-      viewOnly: true,
       coordinates: true,
       animation: { enabled: true, duration: 150 },
       drawable: { enabled: false },
+      premovable: { enabled: false },
+      movable: {
+        free: false,
+        showDests: true,
+        events: {
+          after: (from, to) => {
+            // Refused: back to the position the props say (after chessground finishes its move).
+            if (!latest.current.onMove(from, to)) queueMicrotask(() => api.set({ fen: latest.current.fen }));
+          },
+        },
+      },
     });
     apiRef.current = api;
     return () => {
@@ -45,8 +64,13 @@ export function Board({ fen, lastMove, orientation, check, arrows }: BoardProps)
       turnColor,
       check: check ? turnColor : false,
       lastMove: lastMove ? (lastMove as unknown as Key[]) : [],
+      movable: {
+        // Without moves nothing can be played: the side to move has no destinations.
+        color: turnColor,
+        dests: (moves ?? new Map()) as Map<Key, Key[]>,
+      },
     });
-  }, [fen, lastMove, orientation, check]);
+  }, [fen, lastMove, orientation, check, moves]);
 
   useEffect(() => {
     const shapes: DrawShape[] = arrows.map((arrow) => ({

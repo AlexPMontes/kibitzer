@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { parsePgn } from "../shared/game.ts";
 import type { BoardState } from "../shared/protocol.ts";
-import { applyLocalNavigate, applyLocalVariation, applyServerState, INITIAL_LOCAL_BOARD } from "./sync.ts";
+import { SAMPLE_PGN } from "../shared/samplePgn.ts";
+import { playVariation } from "../shared/variation.ts";
+import {
+  applyLocalMove,
+  applyLocalNavigate,
+  applyLocalVariation,
+  applyServerState,
+  INITIAL_LOCAL_BOARD,
+  localFen,
+} from "./sync.ts";
 
 const ME = "me";
 const OTHER = "other";
@@ -72,5 +82,32 @@ describe("board sync", () => {
     expect(local).toMatchObject({ ply: 22, variationIndex: 1, sentSeq: 2 });
     local = applyLocalNavigate(local, 23);
     expect(local).toMatchObject({ ply: 23, variationIndex: null, variation });
+  });
+});
+
+describe("moves played on the board", () => {
+  const game = parsePgn(SAMPLE_PGN);
+  const atPly = (ply: number) => applyServerState(INITIAL_LOCAL_BOARD, board(ply), null, ME);
+
+  it("follows the game, branches off it and steps through its own variation at once", () => {
+    let local = applyLocalMove(atPly(22), game, "e1c1")!;
+    expect(local).toMatchObject({ ply: 23, variationIndex: null, sentSeq: 1 });
+    local = applyLocalMove(local, game, "e7e6")!;
+    expect(local).toMatchObject({ ply: 23, variation: { id: 1, fromPly: 23, moves: ["Qe6"] }, variationIndex: 1 });
+    expect(localFen(game, local)).toBe(playVariation(game, 23, ["Qe6"])[0]!.fen);
+    expect(applyLocalMove(local, game, "e2e5")).toBeNull();
+  });
+
+  it("keeps the variation it is playing while its moves are in flight", () => {
+    let local = applyLocalMove(atPly(23), game, "e7e6")!;
+    local = applyLocalMove(local, game, "b5d7")!;
+    expect(local).toMatchObject({ variation: { moves: ["Qe6", "Bxd7+"] }, variationIndex: 2, sentSeq: 2 });
+    // The echo of the first move arrives: its one-move variation must not replace the two-move one.
+    const first = { ...board(23), variation: { id: 1, fromPly: 23, moves: ["Qe6"] }, variationIndex: 1 };
+    local = applyServerState(local, first, { clientId: ME, seq: 1 }, ME);
+    expect(local).toMatchObject({ variation: { moves: ["Qe6", "Bxd7+"] }, variationIndex: 2, ackedSeq: 1 });
+    const second = { ...first, variation: { id: 2, fromPly: 23, moves: ["Qe6", "Bxd7+"] }, variationIndex: 2 };
+    local = applyServerState(local, second, { clientId: ME, seq: 2 }, ME);
+    expect(local).toMatchObject({ variation: { id: 2 }, variationIndex: 2, ackedSeq: 2 });
   });
 });
