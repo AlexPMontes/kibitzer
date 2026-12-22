@@ -1,8 +1,10 @@
 import { annotateGame } from "../../shared/annotate.ts";
+import { positionFacts } from "../../shared/boardFacts.ts";
 import { JUDGEMENT_SYMBOL, winPercent } from "../../shared/classify.ts";
-import { fenAtPly, moveLabel, uciToSan, type Color, type Game } from "../../shared/game.ts";
+import { fenAtPly, moveLabel, playerName, uciToSan, type Color, type Game } from "../../shared/game.ts";
 import type { PositionAnalysis } from "../../shared/protocol.ts";
-import { formatEvaluation } from "../engine/evaluate.ts";
+import { errorCounts } from "../boardTools.ts";
+import { formatEvaluation, gameOverIn, numberedLine, playMoves } from "../engine/evaluate.ts";
 
 /** What the user sees in the chat when they ask for a summary. */
 export const SUMMARY_REQUEST_TEXT = "Summarize this game";
@@ -68,9 +70,65 @@ export function decisiveMoments(game: Game, positions: readonly (PositionAnalysi
     .sort((a, b) => a.ply - b.ply);
 }
 
+/** Stockfish's line from the position after `ply`, numbered ("11.Bxb5+ Nbd7 12.O-O-O"), or null. */
+function lineFrom(game: Game, positions: readonly (PositionAnalysis | null)[], ply: number): string | null {
+  const pv = positions[ply]?.pv ?? [];
+  return pv.length > 0 ? numberedLine(fenAtPly(game, ply), pv) : null;
+}
+
 /**
- * What Claude gets when the user presses "Summarize this game": the shape of the summary, the
- * candidate moments worked out from the analysis, and the user's language.
+ * What Claude would otherwise ask the tools before writing about a moment: what the move did, what
+ * it left hanging or pinned, how Stockfish follows it up, and what was better and why.
+ */
+function momentDetails(game: Game, positions: readonly (PositionAnalysis | null)[], moment: SummaryMoment): string[] {
+  const move = game.plies[moment.ply - 1]!;
+  const fenBefore = fenAtPly(game, moment.ply - 1);
+  const facts = positionFacts(fenAtPly(game, moment.ply), { fenBefore, move: move.uci, label: moment.move });
+  const details = [`What it did: ${facts.lastMove}`];
+  const weak = [...facts.attacked.white, ...facts.attacked.black].filter(
+    (entry) => entry.includes("hanging") || entry.includes("attacked by a cheaper piece"),
+  );
+  const after = [...facts.pins, ...weak.map((entry) => `${entry}.`)];
+  details.push(`After it: ${after.length > 0 ? after.join(" ") : "nothing hanging, no pins."}`);
+  const line = lineFrom(game, positions, moment.ply);
+  if (line) details.push(`Stockfish's line after it (${moment.evalAfter}): ${line}`);
+  const answer = positions[moment.ply]?.best;
+  if (answer) {
+    const fen = fenAtPly(game, moment.ply);
+    const label = numberedLine(fen, [answer]);
+    details.push(
+      `The answer: ${positionFacts(playMoves(fen, [answer]), { fenBefore: fen, move: answer, label }).lastMove}`,
+    );
+  }
+  const best = positions[moment.ply - 1]?.best;
+  if (moment.best && best) {
+    const label = numberedLine(fenBefore, [best]);
+    const bestFacts = positionFacts(playMoves(fenBefore, [best]), { fenBefore, move: best, label });
+    details.push(`Better: ${bestFacts.lastMove} (${moment.evalBefore})`);
+    const bestLine = lineFrom(game, positions, moment.ply - 1);
+    if (bestLine) details.push(`Stockfish's line with it: ${bestLine}`);
+  }
+  return details.map((detail) => `  ${detail}`);
+}
+
+/** "Paul Morphy (White) vs Duke Karl (Black), 1-0, checkmate (17.Rd8#)." plus the error counts. */
+function gameHeader(game: Game, positions: readonly (PositionAnalysis | null)[], side: Color | null): string[] {
+  const name = (color: Color) =>
+    `${playerName(game, color)} (${color === "white" ? "White" : "Black"}${color === side ? ", the user" : ""})`;
+  const last = game.plies.at(-1);
+  const over = gameOverIn(fenAtPly(game, game.plies.length));
+  const ending = over
+    ? `${over.gameOver}${last ? ` (${moveLabel(last)})` : ""}`
+    : (game.headers.Termination ?? "no checkmate on the board (resignation, time or agreement)");
+  const result = game.headers.Result ?? "*";
+  const annotations = annotateGame(game, positions);
+  return [`${name("white")} vs ${name("black")}: ${result}, ${ending}.`, errorCounts(game, annotations, side, true)];
+}
+
+/**
+ * What Claude gets when the user presses "Summarize this game": the shape of the summary, the game's
+ * result, and the candidate moments worked out from the analysis with their board facts and
+ * Stockfish's lines, so it can start writing without calling tools first.
  */
 export function summaryInstruction(
   game: Game,
@@ -80,24 +138,29 @@ export function summaryInstruction(
 ): string {
   const who = (color: Color) =>
     side === null ? (color === "white" ? "White" : "Black") : color === side ? "you" : "opp";
-  const moments = decisiveMoments(game, positions).map((moment) => {
+  const moments = decisiveMoments(game, positions).flatMap((moment) => {
     const player = who(moment.color);
     const mark = moment.mark ? ` ${moment.mark}` : "";
     const best = moment.best ? `; best was ${moment.best}` : "";
-    return (
+    return [
       `- ply ${moment.ply}: ${moment.move}${mark} (${player}): eval ${moment.evalBefore} → ${moment.evalAfter} ` +
-      `(the mover's winning chances ${moment.before}% → ${moment.after}%)${best}`
-    );
+        `(the mover's winning chances ${moment.before}% → ${moment.after}%)${best}`,
+      ...momentDetails(game, positions, moment),
+    ];
   });
   return [
     `The user pressed "${SUMMARY_REQUEST_TEXT}". Write a short summary of the game, in the user's language (their browser is set to "${language}"):`,
     "1. The result and how the game was decided, in one or two sentences.",
     "2. The 3 or 4 decisive moments, one short paragraph each: the move as [[ply: SAN]], what happened, how much it changed the evaluation (quote the evals below exactly as written), and what was better.",
     "3. One or two lessons the user can apply in their next games.",
-    "Base it on get_game_context and board facts; do not show a variation for every moment (the user can ask). Taking the board to the most important moment is enough.",
+    "Everything you need is below: the result, the error counts, and for each candidate the board facts and Stockfish's lines, from the app and the engine. For this summary, skip get_game_context, describe_position and evaluate_position (use them only for a moment you add yourself), and start writing right away. Write the whole summary first; then, as your only tool call, take the board to the most important moment with go_to_move (no arrows, no variations: the user can ask).",
+    "",
+    "The game:",
+    ...gameHeader(game, positions, side),
+    "",
     moments.length > 0
-      ? "Candidate moments, worked out from Stockfish's analysis (largest losses of winning chances; pick the 3 or 4 that decided the game, and you may add one the list misses, such as a missed win):"
-      : "Stockfish found no large swings in this game: say so, and pick the moments that mattered most from the analysis.",
+      ? "Candidate moments, worked out from Stockfish's analysis (largest losses of winning chances; pick the 3 or 4 that decided the game, and you may add one the list misses, such as a missed win). Under each: the board facts of the move, of Stockfish's answer and of the better move, and Stockfish's lines:"
+      : "Stockfish found no large swings in this game: say so, and pick the moments that mattered most from the analysis (call get_game_context for it).",
     ...moments,
   ].join("\n");
 }

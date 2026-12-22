@@ -138,7 +138,7 @@ export function gameContextText(board: BoardStore, source?: GameContextSource): 
 }
 
 /** "Errors: you (Black) 2 ?!, 1 ?, 0 ??; opponent (White) 1 ?!, 0 ?, 1 ??." */
-function errorCounts(game: Game, annotations: readonly MoveAnnotation[], side: Color | null, done: boolean): string {
+export function errorCounts(game: Game, annotations: readonly MoveAnnotation[], side: Color | null, done: boolean): string {
   const count = (color: Color) => {
     const judged = annotations.filter((note, index) => game.plies[index]!.color === color && note.judgement);
     const of = (judgement: Judgement) => judged.filter((note) => note.judgement === judgement).length;
