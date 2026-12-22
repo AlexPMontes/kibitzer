@@ -13,8 +13,9 @@
  *   npm run measure                  # sonnet and opus
  *   KZ_MODELS=sonnet npm run measure
  *   KZ_STEPS=1 KZ_RUNS=3 npm run measure   # only the first message (the summary), three times
+ *   KZ_PROMPT_FILE=/tmp/prompts.txt ...     # also append what Claude was sent
  */
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { removeClaudeSessions } from "./claudeProjectDir.ts";
@@ -86,10 +87,14 @@ interface TurnLog {
   firstTokenMs: number | null;
   readonly usage: Map<string, Json>;
   readonly tools: string[];
+  /** When each API call started writing text or a tool call, in seconds from the spawn. */
+  readonly timeline: string[];
   readonly toolResults: string[];
   readonly gameContextIds: Set<string>;
   gameContextChars: number | null;
   prompt: string;
+  /** Everything Claude wrote, across API calls (the result message keeps only the last part). */
+  text: string;
   result: Json | null;
 }
 
@@ -100,10 +105,12 @@ function newTurnLog(): TurnLog {
     firstTokenMs: null,
     usage: new Map(),
     tools: [],
+    timeline: [],
     toolResults: [],
     gameContextIds: new Set(),
     gameContextChars: null,
     prompt: "",
+    text: "",
     result: null,
   };
 }
@@ -114,7 +121,15 @@ function record(line: string): void {
   const event = JSON.parse(line) as Json;
   const now = performance.now() - turn.started;
   if (event.type === "system" && event.subtype === "init") turn.startupMs = now;
-  if (event.type === "stream_event" && event.event?.delta?.type === "text_delta") turn.firstTokenMs ??= now;
+  if (event.type === "stream_event" && event.event?.type === "content_block_start") {
+    const kind = event.event.content_block?.type;
+    if (kind === "text" || kind === "thinking") turn.timeline.push(`${kind} ${(now / 1000).toFixed(1)}s`);
+  }
+  if (event.type === "stream_event" && event.event?.delta?.type === "text_delta") {
+    turn.firstTokenMs ??= now;
+    turn.text += event.event.delta.text;
+  }
+  if (event.type === "stream_event" && event.event?.type === "message_start" && turn.text) turn.text += "\n\n";
   if (event.type === "assistant") {
     turn.usage.set(event.message.id, event.message.usage);
     for (const block of event.message.content ?? []) {
@@ -125,6 +140,7 @@ function record(line: string): void {
         .filter((value) => value !== undefined && value !== "")
         .join(", ");
       turn.tools.push(args ? `${name}(${args})` : name);
+      turn.timeline.push(`${name} ${(now / 1000).toFixed(1)}s`);
       if (name === "get_game_context") turn.gameContextIds.add(block.id);
     }
   }
@@ -208,7 +224,7 @@ async function measureModel(model: ChatModel): Promise<Row[]> {
       for (const move of sanMoves(turn.prompt)) known.add(move);
       for (const result of turn.toolResults) for (const move of sanMoves(result)) known.add(move);
       const finalResult = turn.result as Json | null;
-      const text = String(finalResult?.result ?? "");
+      const text = turn.text.trim();
       const markers = findMoveMarkers(text, server.board.game);
       // Markers are game moves (checked by the Links column); look at the rest of the text.
       const plain = text.replace(/(?:\d+\.(?:\.\.)?\s*)?\[\[[^\]]*\]\]/g, " ");
@@ -228,6 +244,9 @@ async function measureModel(model: ChatModel): Promise<Row[]> {
 
       console.log(`\n[${model} #${index + 1}] ${prompt} (${ended.status})`);
       console.log(`  tools: ${turn.tools.join(" ") || "-"}; board: ${board}`);
+      console.log(`  timeline: ${turn.timeline.join(", ")}`);
+      console.log(`  prompt: ${turn.prompt.length} characters`);
+      if (process.env.KZ_PROMPT_FILE) await writeFile(process.env.KZ_PROMPT_FILE, turn.prompt, { flag: "a" });
       for (const marker of markers.filter((m) => !m.verified)) {
         const played = server.board.game.plies[marker.ply - 1];
         console.log(
