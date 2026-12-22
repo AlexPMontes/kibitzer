@@ -1,15 +1,22 @@
 import { describe, expect, it } from "vitest";
 import type { BoardState } from "../shared/protocol.ts";
-import { applyLocalNavigate, applyServerState, INITIAL_LOCAL_BOARD } from "./sync.ts";
+import { applyLocalNavigate, applyLocalVariation, applyServerState, INITIAL_LOCAL_BOARD } from "./sync.ts";
 
 const ME = "me";
 const OTHER = "other";
-const board = (ply: number, version = 1): BoardState => ({ gameId: "g", ply, arrows: [], version });
+const board = (ply: number, version = 1): BoardState => ({
+  gameId: "g",
+  ply,
+  variation: null,
+  variationIndex: null,
+  arrows: [],
+  version,
+});
 
 describe("board sync", () => {
   it("applies local navigation immediately", () => {
     const local = applyLocalNavigate(INITIAL_LOCAL_BOARD, 5);
-    expect(local).toEqual({ ply: 5, arrows: [], sentSeq: 1, ackedSeq: 0 });
+    expect(local).toEqual({ ...INITIAL_LOCAL_BOARD, ply: 5, sentSeq: 1 });
   });
 
   it("ignores stale echoes while a newer local navigation is in flight", () => {
@@ -19,7 +26,7 @@ describe("board sync", () => {
     local = applyServerState(local, board(1), { clientId: ME, seq: 1 }, ME);
     expect(local.ply).toBe(3);
     local = applyServerState(local, board(3), { clientId: ME, seq: 3 }, ME);
-    expect(local).toEqual({ ply: 3, arrows: [], sentSeq: 3, ackedSeq: 3 });
+    expect(local).toEqual({ ...INITIAL_LOCAL_BOARD, ply: 3, sentSeq: 3, ackedSeq: 3 });
   });
 
   it("takes the server's clamped ply from the echo of the latest navigation", () => {
@@ -53,5 +60,17 @@ describe("board sync", () => {
     expect(local.arrows).toEqual([arrow]);
     local = applyLocalNavigate(local, 13);
     expect(local.arrows).toEqual([]);
+  });
+
+  it("takes a variation from Claude even while its own navigation is in flight, and steps through it", () => {
+    const variation = { id: 1, fromPly: 22, moves: ["Bxf6", "Qxf6"] };
+    let local = applyLocalNavigate(INITIAL_LOCAL_BOARD, 5);
+    local = applyServerState(local, { ...board(22), variation, variationIndex: 2 }, null, ME);
+    expect(local).toMatchObject({ ply: 5, variationIndex: null, variation });
+    local = applyServerState(local, { ...board(5, 2), variation }, { clientId: ME, seq: 1 }, ME);
+    local = applyLocalVariation(local, 1);
+    expect(local).toMatchObject({ ply: 22, variationIndex: 1, sentSeq: 2 });
+    local = applyLocalNavigate(local, 23);
+    expect(local).toMatchObject({ ply: 23, variationIndex: null, variation });
   });
 });

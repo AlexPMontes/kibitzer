@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ARROW_COLORS, ArrowColor, Square, type Arrow } from "../../shared/protocol.ts";
+import { MAX_VARIATION_PLIES } from "../../shared/variation.ts";
 
 /** Name of our MCP server as Claude sees it; tools are exposed as `mcp__chess__<tool>`. */
 export const CHESS_MCP_SERVER_NAME = "chess";
@@ -12,6 +13,8 @@ export interface PositionInfo {
   readonly ply: number;
   /** The move that led here, like "12.O-O-O", or null at the start. */
   readonly move: string | null;
+  /** The variation shown instead of the game, in words, or null when the board shows the game. */
+  readonly variation: string | null;
   readonly fen: string;
   readonly sideToMove: "white" | "black";
   readonly arrows: readonly Arrow[];
@@ -27,6 +30,8 @@ export interface PositionInput {
 
 export interface ChessToolHandlers {
   goToMove(ply: number): PositionInfo;
+  /** Throws (naming the move) if a move is not legal. */
+  showVariation(fromPly: number, moves: readonly string[]): PositionInfo;
   drawArrows(arrows: readonly Arrow[]): PositionInfo;
   clearArrows(): PositionInfo;
   getCurrentPosition(): PositionInfo;
@@ -64,8 +69,9 @@ export function createChessMcpServer(handlers: ChessToolHandlers): McpServer {
     "get_current_position",
     {
       description:
-        "Get what the user's board shows right now: ply, the move that led there, FEN, side to move " +
-        "and the arrows drawn. The user can move the board at any time, so check before relying on it.",
+        "Get what the user's board shows right now: ply, the move that led there, the variation if one " +
+        "is shown, FEN, side to move and the arrows drawn. The user can move the board at any time, so " +
+        "check before relying on it.",
     },
     () => jsonResult(handlers.getCurrentPosition()),
   );
@@ -76,10 +82,33 @@ export function createChessMcpServer(handlers: ChessToolHandlers): McpServer {
       description:
         "Show the position after the given ply of the game on the user's board. " +
         "Ply 0 is the starting position, ply 1 is White's first move, ply 2 is Black's first move. " +
-        "Moving the board clears the arrows. Returns the position now shown.",
+        "It leaves any variation being shown. Moving the board clears the arrows. Returns the position now shown.",
       inputSchema: { ply: z.number().int().min(0).describe("Half-move index (0 = start).") },
     },
     ({ ply }) => jsonResult(handlers.goToMove(ply)),
+  );
+
+  server.registerTool(
+    "show_variation",
+    {
+      description:
+        "Play a line of moves on the user's board, instead of the game's moves, and add it to their move " +
+        "list: a better move and what follows, or how a mistake gets punished. from_ply works like ply in " +
+        "evaluate_position: the line starts from the position after that ply. To show an alternative to " +
+        "the move played at ply N, use from_ply N-1; to show what punishes the move at ply N, use from_ply N. " +
+        "Pass the moves of a line evaluate_position gave you (move numbers are ignored). The board animates " +
+        "the line and stops at its last move; arrows drawn next go on that position. The user can step " +
+        "through it and go back to the game. Illegal moves are rejected and nothing is shown.",
+      inputSchema: {
+        from_ply: z.number().int().min(0).describe("The line starts from the position after this ply."),
+        moves: z
+          .array(z.string().max(12))
+          .min(1)
+          .max(MAX_VARIATION_PLIES)
+          .describe('The moves in SAN, e.g. ["Kh7", "Rg1", "Rg8"].'),
+      },
+    },
+    ({ from_ply, moves }) => jsonResult(handlers.showVariation(from_ply, moves)),
   );
 
   server.registerTool(

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { applyChatEvent, EMPTY_CHAT, type ChatEvent, type ChatState } from "../shared/chat.ts";
 import { fenAtPly, moveLabel } from "../shared/game.ts";
 import type { BoardStore } from "./boardStore.ts";
+import { variationDescription } from "./boardTools.ts";
 import type { ChatLog } from "./chatLog.ts";
 import type { ClaudeChat } from "./claude/chat.ts";
 import type { ClaudeStreamEvent } from "./claude/stream.ts";
@@ -15,6 +16,10 @@ function toolName(name: string): string {
 
 /** What the user is looking at, prepended to each message so Claude knows without a tool call. */
 export function boardContext(board: BoardStore): string {
+  const variation = variationDescription(board);
+  if (variation) {
+    return `[Board: the user is viewing a variation: ${variation}. FEN: ${board.view.fen}]`;
+  }
   const { ply } = board.state;
   const move = board.game.plies[ply - 1];
   const where = move ? `ply ${ply}, after ${moveLabel(move)}` : "ply 0, the starting position";

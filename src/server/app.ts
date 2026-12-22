@@ -249,6 +249,19 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
           // A navigation sent just before another game was opened is meant for the old one.
           if (message.gameId === active.id) active.board.navigate(message.ply, { clientId, seq: message.seq });
           break;
+        case "board.viewVariation":
+          if (message.gameId === active.id) {
+            active.board.viewVariation(message.variationId, message.index, { clientId, seq: message.seq });
+          }
+          break;
+        case "board.showVariation":
+          if (message.gameId !== active.id) break;
+          try {
+            active.board.showVariation(message.fromPly, message.moves, null);
+          } catch (error) {
+            console.warn("ignored an invalid variation from a browser", (error as Error).message);
+          }
+          break;
         case "chat.send": {
           const rejection = active.room.send(message.text);
           if (rejection) send(socket, { type: "chat.rejected", reason: rejection });

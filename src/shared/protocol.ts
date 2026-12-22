@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ChatEvent, ChatState } from "./chat.ts";
+import { MAX_VARIATION_PLIES } from "./variation.ts";
 
 export const MAX_CHAT_MESSAGE_LENGTH = 4_000;
 
@@ -22,10 +23,28 @@ export type ArrowColor = z.infer<typeof ArrowColor>;
 export const Arrow = z.object({ from: Square, to: Square, color: ArrowColor });
 export type Arrow = z.infer<typeof Arrow>;
 
+/** A line of moves shown on the board instead of the game's, e.g. a better move and what follows. */
+export const Variation = z.object({
+  /** Increases with every variation shown, so a click on an older one can be told apart. */
+  id: z.number().int(),
+  /** The variation starts from the position after this ply: its first move replaces move fromPly + 1. */
+  fromPly: z.number().int().min(0),
+  /** The moves in SAN, checked to be legal. */
+  moves: z.array(z.string()).min(1),
+});
+export type Variation = z.infer<typeof Variation>;
+
 export const BoardState = z.object({
   gameId: z.string(),
-  /** Ply shown on the board: 0 is the start position, 1 is White's first move. */
+  /**
+   * Ply of the game shown on the board: 0 is the start position, 1 is White's first move.
+   * While a variation is shown, it is the variation's fromPly.
+   */
   ply: z.number().int().min(0),
+  /** The last variation shown; it stays listed after the board goes back to the game. */
+  variation: Variation.nullable(),
+  /** How many moves of the variation the board shows (1 to all of them), or null if it shows the game. */
+  variationIndex: z.number().int().min(1).nullable(),
   /** Arrows drawn by Claude on the current position. Cleared whenever the board moves. */
   arrows: z.array(Arrow),
   /** Increases on every change, so clients can tell states apart. */
@@ -100,6 +119,21 @@ export const MAX_PGN_MESSAGE_LENGTH = 60_000;
 export const ClientMessage = z.discriminatedUnion("type", [
   /** `gameId` lets the server drop navigations meant for a game that is no longer open. */
   z.object({ type: z.literal("board.navigate"), gameId: GameId, ply: z.number().int(), seq: z.number().int() }),
+  /** Show move `index` of the variation `variationId` (ignored if another variation replaced it). */
+  z.object({
+    type: z.literal("board.viewVariation"),
+    gameId: GameId,
+    variationId: z.number().int(),
+    index: z.number().int(),
+    seq: z.number().int(),
+  }),
+  /** Show a variation again (e.g. from the chat), checked by the server like Claude's. */
+  z.object({
+    type: z.literal("board.showVariation"),
+    gameId: GameId,
+    fromPly: z.number().int().min(0),
+    moves: z.array(z.string().max(12)).min(1).max(MAX_VARIATION_PLIES),
+  }),
   z.object({ type: z.literal("chat.send"), text: z.string().trim().min(1).max(MAX_CHAT_MESSAGE_LENGTH) }),
   z.object({ type: z.literal("chat.cancel") }),
   /** Start a new conversation with Claude for this game. */

@@ -60,6 +60,7 @@ describe("chess MCP tools", () => {
       "go_to_move",
       "is_legal_move",
       "ping",
+      "show_variation",
     ]);
   });
 
@@ -131,5 +132,35 @@ describe("chess MCP tools", () => {
     const no = JSON.parse((await call("is_legal_move", { ply: 17, move: "Ke6" })).text);
     expect(no.legal).toBe(false);
     expect(no.legalMoves).toContain("Nbd7");
+  });
+
+  it("show_variation plays a line on the board, which Claude's next tools then see", async () => {
+    // Instead of 12.O-O-O (ply 23): 12.Bxf6, with move numbers as evaluate_position writes them.
+    const shown = JSON.parse((await call("show_variation", { from_ply: 22, moves: ["12.Bxf6", "12...Qxf6"] })).text);
+    expect(shown).toMatchObject({
+      ply: 22,
+      move: "12...Qxf6",
+      variation: "12.Bxf6 Qxf6, from ply 22 (instead of 12.O-O-O); the board shows its move 2 of 2, 12...Qxf6",
+      sideToMove: "white",
+    });
+    expect(board.state).toMatchObject({ variation: { fromPly: 22, moves: ["Bxf6", "Qxf6"] }, variationIndex: 2 });
+
+    await call("draw_arrows", { arrows: [{ from: "b5", to: "d7" }] });
+    expect(board.state.arrows).toHaveLength(1);
+    const evaluated = JSON.parse((await call("evaluate_position")).text);
+    expect(evaluated.position).toMatch(/^the position the user is viewing, in the variation 12\.Bxf6 Qxf6/);
+    expect(evaluated.fen).toBe(shown.fen);
+
+    const back = JSON.parse((await call("go_to_move", { ply: 23 })).text);
+    expect(back).toMatchObject({ ply: 23, move: "12.O-O-O", variation: null });
+    expect(board.state.variation?.moves).toEqual(["Bxf6", "Qxf6"]);
+  });
+
+  it("show_variation rejects an illegal line and shows nothing", async () => {
+    const result = await call("show_variation", { from_ply: 22, moves: ["Bxf6", "Kh7"] });
+    expect(result.isError).toBe(true);
+    expect(result.text).toMatch(/Move 2 of the variation, "Kh7", is not legal.*Legal moves/);
+    expect((await call("show_variation", { from_ply: 34, moves: ["e4"] })).isError).toBe(true);
+    expect(board.state).toMatchObject({ variation: null, variationIndex: null, version: 0 });
   });
 });

@@ -69,6 +69,30 @@ describe("board sync over WebSocket", () => {
   });
 });
 
+describe("variations over WebSocket", () => {
+  it("steps through a variation, answers a click on a replaced one, and replays one from the chat", async () => {
+    const client = new TestClient(url);
+    const hello = await client.next();
+    if (hello.type !== "hello") throw new Error("expected hello");
+    server.board.showVariation(22, ["Bxf6", "Qxf6"], null);
+    expect(await client.next()).toMatchObject({
+      board: { ply: 22, variation: { id: 1, moves: ["Bxf6", "Qxf6"] }, variationIndex: 2 },
+      origin: null,
+    });
+
+    client.send({ type: "board.viewVariation", gameId: "sample", variationId: 1, index: 1, seq: 1 });
+    expect(await client.next()).toMatchObject({ board: { variationIndex: 1 }, origin: { seq: 1 } });
+    client.send({ type: "board.viewVariation", gameId: "sample", variationId: 9, index: 2, seq: 2 });
+    expect(await client.next()).toMatchObject({ board: { variationIndex: 1 }, origin: { seq: 2 } });
+
+    client.send({ type: "board.showVariation", gameId: "sample", fromPly: 0, moves: ["e4", "e4"] });
+    client.send({ type: "board.showVariation", gameId: "sample", fromPly: 0, moves: ["d4", "d5"] });
+    expect(await client.next()).toMatchObject({
+      board: { ply: 0, variation: { id: 2, moves: ["d4", "d5"] }, variationIndex: 2 },
+    });
+  });
+});
+
 describe("arrows over WebSocket", () => {
   it("broadcasts arrows and clears them when a tab moves the board", async () => {
     const client = new TestClient(url);

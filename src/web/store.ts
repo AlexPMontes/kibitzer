@@ -11,7 +11,7 @@ import {
   type OpenGame,
   type Orientation,
 } from "../shared/protocol.ts";
-import { applyLocalNavigate, applyServerState, INITIAL_LOCAL_BOARD, type LocalBoard } from "./sync.ts";
+import { applyLocalNavigate, applyServerState, INITIAL_LOCAL_BOARD, localBoardFrom, type LocalBoard } from "./sync.ts";
 
 export type ConnectionStatus = "connecting" | "open" | "closed";
 
@@ -126,7 +126,7 @@ function openGameState(open: OpenGame) {
     gameId: open.game.id,
     game: parsePgn(open.game.pgn),
     orientation: open.game.orientation,
-    board: { ...INITIAL_LOCAL_BOARD, ply: open.board.ply, arrows: open.board.arrows },
+    board: localBoardFrom(open.board),
     chat: open.chat,
     analysis: open.analysis,
   };

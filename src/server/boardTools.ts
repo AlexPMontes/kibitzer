@@ -3,6 +3,7 @@ import { annotateGame, type MoveAnnotation } from "../shared/annotate.ts";
 import { JUDGEMENT_SYMBOL, type Judgement } from "../shared/classify.ts";
 import { clampPly, fenAtPly, moveLabel, uciToSan, type Color, type Game } from "../shared/game.ts";
 import type { BoardStore } from "./boardStore.ts";
+import { variationText } from "../shared/variation.ts";
 import type { PositionAnalysis } from "../shared/protocol.ts";
 import {
   EVALUATE_NODES,
@@ -33,13 +34,27 @@ const CONTEXT_HEADERS = [
   "Termination",
 ];
 
+/**
+ * The variation on the board in words, for Claude: "23...Kh7 24.Rg1 Rg8, from ply 45 (instead of
+ * 23...Rf7); the board shows its move 2 of 3, 24.Rg1".
+ */
+export function variationDescription(board: BoardStore): string | null {
+  const { view } = board;
+  if (!view.variation) return null;
+  const { moves, index } = view.variation;
+  const fromPly = moves[0]!.ply - 1;
+  const replaced = board.game.plies[fromPly];
+  const instead = replaced ? ` (instead of ${moveLabel(replaced)})` : " (after the game's last move)";
+  return `${variationText(moves)}, from ply ${fromPly}${instead}; the board shows its move ${index} of ${moves.length}, ${moveLabel(moves[index - 1]!)}`;
+}
+
 export function positionInfo(board: BoardStore): PositionInfo {
   const { ply, arrows } = board.state;
-  const move = board.game.plies[ply - 1];
-  const fen = fenAtPly(board.game, ply);
+  const { fen, move } = board.view;
   return {
     ply,
     move: move ? moveLabel(move) : null,
+    variation: variationDescription(board),
     fen,
     sideToMove: fen.split(" ")[1] === "b" ? "black" : "white",
     arrows,
@@ -163,6 +178,9 @@ function resolvePosition(board: BoardStore, input: PositionInput): ResolvedPosit
       throw new Error(`Invalid FEN: ${(error as Error).message}`);
     }
     description = "the given FEN";
+  } else if (input.ply === undefined && board.view.variation) {
+    startFen = board.view.fen;
+    description = `the position the user is viewing, in the variation ${variationDescription(board)}`;
   } else {
     const ply = clampPly(board.game, input.ply ?? board.state.ply);
     const move = board.game.plies[ply - 1];
@@ -208,6 +226,10 @@ export function createBoardToolHandlers(
     },
     goToMove(ply) {
       board.navigate(ply, null);
+      return positionInfo(board);
+    },
+    showVariation(fromPly, moves) {
+      board.showVariation(fromPly, moves, null);
       return positionInfo(board);
     },
     drawArrows(arrows) {
