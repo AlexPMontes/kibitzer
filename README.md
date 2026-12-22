@@ -1,39 +1,88 @@
+<div align="center">
+
+<img src="assets/logo.svg" width="72" alt="">
+
 # Kibitzer
 
-An open source chess coach: review your own games with Stockfish, and chat about them with
-the Claude you already pay for (through Claude Code), right on the board. No API key, no credits.
+**Ask where you lost the game. Claude knows all of it, and shows you on the board.**
 
-> Status: early prototype (Phase 0). Not usable yet.
+</div>
 
-## Development
+![A game in Kibitzer: the board with the blunder marked and the better move drawn, the moves, and Claude explaining it](docs/images/analysis.png)
 
-Requirements: Node.js 22+ and [Claude Code](https://claude.com/claude-code) logged in with your
-subscription.
+Kibitzer is an open source chess coach that runs on your computer. Stockfish analyses your games,
+and the Claude you already pay for explains them. No API key, no credits, no other subscription.
+
+- **Claude moves the board.** Ask why a move was bad and it goes to that position, draws the
+  arrows and plays out the line.
+- **Every move it mentions is a link**, including the ones you should have played. Click it and see it.
+- **Stockfish provides the facts.** Claude gets the whole game with the engine's evaluations and
+  asks for new ones when it needs them, instead of calculating from memory.
+- **Try your own ideas.** Move the pieces, see the evaluation, ask about the position in front of you.
+- **Your chess.com games, with just your username.** From lichess or anywhere else, paste the PGN.
+
+![Your games: the last one as it was left on the board, and the list from chess.com](docs/images/games.png)
+
+## Install
+
+You need:
+
+- [Node.js](https://nodejs.org) 22 or later
+- [Claude Code](https://claude.com/claude-code), logged in with your Claude subscription. Without
+  it you still get the board and the Stockfish analysis, but not the chat.
 
 ```sh
+git clone https://github.com/AlexPMontes/kibitzer.git
+cd kibitzer
 npm install
-npm run dev
-```
-
-Then open http://127.0.0.1:5173 and type your chess.com username to see your games, or paste a
-game's PGN. Your games, chats and settings stay on your computer, in `~/.kibitzer`.
-
-To run it as users will, on a single port and without Vite:
-
-```sh
 npm run build
 npm start
 ```
 
-`npm run e2e:package` packs it, installs it in an empty folder and tries it as a new user would.
+Your browser opens at http://127.0.0.1:4848. Type your chess.com username, or paste a game.
+Next time, `npm start` is enough.
 
-If you have an `ANTHROPIC_API_KEY` in your environment and are logged in to Claude Code, Kibitzer
-uses your login and leaves the key out, so the chat is not billed per use.
+Kibitzer is developed on macOS. Linux and Windows have not been tried yet: if you do, please
+[say how it went](https://github.com/AlexPMontes/kibitzer/issues).
+
+## Questions
+
+**Does it cost anything?** Kibitzer is free. The chat counts towards the usage limits of your
+Claude plan, like anything else you do in Claude Code. If you are logged in and also have an
+`ANTHROPIC_API_KEY` set, Kibitzer leaves the key out so you are not billed per use.
+
+**What leaves my computer?** Your username goes to chess.com to get your games and the players'
+pictures. When you use the chat, the game and your messages go to Claude. Nothing else: there is
+no Kibitzer server and no account. Games, analysis and chats are saved in `~/.kibitzer`.
+
+**What can Claude do on my computer?** Only use the board. Kibitzer starts Claude Code with its
+own chess tools and nothing more: no terminal, no files, no web.
+
+**Can it be wrong?** Yes. The evaluations are Stockfish's, but the words are Claude's, and
+sometimes it misreads a position. That is why every move can be checked on the board.
+
+**ChatGPT, or a local model?** Not yet. Codex, for ChatGPT plans, comes after the first release.
+
+## Development
+
+```sh
+npm install
+npm run dev      # http://127.0.0.1:5173, reloads as you edit
+npm test
+npm run typecheck
+```
+
+`npm run e2e:package` packs Kibitzer, installs it in an empty folder and tries it as a new user
+would. The server (`src/server`) runs Stockfish and Claude Code and gives Claude the board through
+MCP; the web app is in `src/web`. Plans and results of each phase are in [docs](docs).
 
 ## License
 
 [GPL-3.0-or-later](LICENSE).
 
-Kibitzer includes [Stockfish](https://stockfishchess.org/) 19 (lite build of
-[Stockfish.js](https://github.com/nmrugg/stockfish.js)), GPL-3.0. See
-[vendor/stockfish](vendor/stockfish/README.md) for the exact version and its source code.
+Kibitzer includes [Stockfish](https://stockfishchess.org/) 19, in the lite build of
+[Stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3.0; see
+[vendor/stockfish](vendor/stockfish/README.md) for the exact version and its source code), and uses
+lichess's [chessground](https://github.com/lichess-org/chessground) for the board (GPL-3.0).
+
+Kibitzer is not affiliated with Anthropic, chess.com or lichess.
