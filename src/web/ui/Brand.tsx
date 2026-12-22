@@ -1,4 +1,4 @@
-import logo from "../../../assets/logo.svg";
+import logo from "../favicon.svg"; // assets/logo.svg with a larger eye, for small sizes
 import styles from "./Brand.module.css";
 
 export function Brand() {

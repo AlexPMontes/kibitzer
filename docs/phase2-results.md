@@ -127,7 +127,7 @@ letters. Four real summaries (two games, Sonnet, 11-12 s each) had neither mista
   Claude answers them in the browser's language.
 - New look: one near-black background, thin lines, one accent colour, a slate board. The moves have
   their own column between board and chat. What Claude did on the board is one quiet line.
-- Left out: the final logo, themes, mobile, sounds.
+- Left out: themes, mobile, sounds.
 
 Looked at in a browser with invented games: a suggested question answered by real Claude (in
 English), a recommended move opened from the answer, promotion, and the games screen without a
@@ -137,3 +137,7 @@ After the author's review: the games screen opens with the last game as it was l
 how it ended and the recent form (newcomers see what a kibitzer is); won and lost are said in
 colour; and buttons are compact with 6px corners, as in T3 Code, with no pills. Checked in headless
 Chrome with an invented chess.com list.
+
+Final logo: a knight in profile, collar up, with a half-closed eye that judges the move
+(`assets/logo.svg`). The tab and the top bar use `src/web/favicon.svg`, the same drawing with a
+larger eye.

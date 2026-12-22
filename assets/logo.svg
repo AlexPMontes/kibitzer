@@ -1,11 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect width="256" height="256" rx="56" fill="#3d6fa8"/><g transform="translate(0 6) translate(128 128) scale(.9) translate(-130 -128)"><path d="M176 92C198 104 210 130 206 154L198 150C204 166 204 182 198 196L188 190L184 208H150V92Z" fill="#8a5a34"/>
-<path d="M190 208C198 160 190 112 158 88H104C96 100 88 110 78 122L52 147C43 156 46 170 57 175C66 179 75 178 81 172C94 173 107 169 119 160C121 178 102 188 94 208Z" fill="#f4f1ea"/>
-<path d="M119 160C132 154 141 143 144 130C146 154 138 176 122 194L98 200C106 188 121 178 119 160Z" fill="#d9d3c5"/>
-<circle cx="60" cy="157" r="4" fill="#2b2a28"/><path d="M66 232C66 206 82 194 102 186L136 208L174 182C198 192 210 206 210 232Z" fill="#b98a4e"/>
-<path d="M102 186L136 208L120 232L86 206Z" fill="#d6a765"/><path d="M174 182L136 208L154 232L192 202Z" fill="#d6a765"/><g transform="rotate(8 132 78)">
-<path d="M92 76C92 40 102 26 116 26C124 26 128 33 134 33C140 33 144 26 152 26C166 26 174 42 174 76Z" fill="#b98a4e"/>
-<path d="M91 62H175V80H91Z" fill="#5b3a22"/>
-<path d="M62 84C82 74 184 74 206 84C206 95 188 99 134 99C80 99 62 95 62 84Z" fill="#d6a765"/>
-<path d="M166 88C168 62 178 48 192 40C200 58 200 76 190 92Z" fill="#f4f1ea"/><path d="M175 86C177 70 182 60 189 54C193 66 192 76 186 88Z" fill="#d9d3c5"/></g><path d="M128 146L166 194" stroke="#5b3a22" stroke-width="15" stroke-linecap="round"/>
-<circle cx="106" cy="120" r="30" fill="#cfe6ee" stroke="#5b3a22" stroke-width="9"/>
-<path d="M88 122Q106 100 125 120Q108 138 88 122Z" fill="#2b2a28"/><circle cx="110" cy="116" r="4" fill="#fff"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Inside of the far collar, behind the jaw -->
+  <path d="M32 38 L48 40 L52 51 L42 61 L32 56 Z" fill="#7A5522"/>
+  <!-- Head and neck -->
+  <path d="M12 62 C8 44 9 25 20 14 L20 2 L31 9 C39 11 45 15 48 22 L60 33 C62 35 62 38 61 40 L59 43 C58 45 55 46 53 45 L46 43 C42 42 39 43 37 45 C38 51 42 56 44 62 Z" fill="#6685A5"/>
+  <!-- Mane -->
+  <path d="M20 2 L24 12 C15 23 15 44 19 62 L12 62 C8 44 9 25 20 14 Z" fill="#3F5A75"/>
+  <!-- Nostril -->
+  <circle cx="56" cy="37.5" r="1.5" fill="#3F5A75"/>
+  <!-- Trench coat in profile: body, raised collar and lapel -->
+  <path d="M3 64 C3 57 5 53 9 50 L40 54 C47 56 50 60 51 64 Z" fill="#D9AC66"/>
+  <path d="M4 31 C10 41 20 46 34 47 L46 45 L38 64 L31 64 C25 58 14 56 6 51 C3 45 3 38 4 31 Z" fill="#B9873D"/>
+  <!-- Eye, half closed: watching -->
+  <path d="M29 21.5 L43.5 25.5 A7.4 7.4 0 0 1 29 21.5 Z" fill="#F4F1EA"/>
+  <path d="M34.6 23.05 L42 25.1 A3.9 3.9 0 0 1 34.6 23.05 Z" fill="#1B2530"/>
+  <path d="M28.5 21.3 L44 25.6" stroke="#3F5A75" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

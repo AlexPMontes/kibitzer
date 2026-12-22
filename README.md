@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/logo.svg" width="72" alt="">
+<img src="assets/logo.svg" width="112" alt="">
 
 # Kibitzer
 
