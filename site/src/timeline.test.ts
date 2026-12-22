@@ -44,7 +44,7 @@ describe("the landing page's story", () => {
 
   it("goes back to the mistake after the better line, and ends in mate", () => {
     expect(STEPS[AT_MISTAKE]!.label).toBe("9...b5");
-    expect(STEPS[AT_LINE_END]!.label).toBe("11.O-O");
+    expect(STEPS[AT_LINE_END]!.label).toBe("11...Qb4");
     expect(STEPS[AT_BACK]!.fen).toBe(STEPS[AT_MISTAKE]!.fen);
     expect(STEPS[AT_END]!.label).toBe("17.Rd8#");
     expect(stepAt(0)).toBe(0);
@@ -56,7 +56,7 @@ describe("the landing page's story", () => {
     expect(labels(0)).toEqual([]);
     expect(labels(AT_MISTAKE + 1)).toEqual(["7...Qe7", "8.Nc3", "8...c6", "9.Bg5"]);
     expect(labels(AT_MISTAKE + 2)).toEqual(["9...Na6"]);
-    expect(labels(AT_LINE_END + 1)).toEqual(["9...Na6", "10.Bxa6", "10...bxa6"]);
+    expect(labels(AT_LINE_END + 1)).toEqual(["9...Na6", "10.Bxa6", "10...bxa6", "11.O-O"]);
     expect(labels(AT_BACK)).toEqual(labels(AT_MISTAKE));
   });
 

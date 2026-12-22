@@ -15,9 +15,9 @@ import { winPercent } from "../src/shared/classify.ts";
 import { parsePgn } from "../src/shared/game.ts";
 import { SAMPLE_PGN } from "../src/shared/samplePgn.ts";
 
-/** The position the page stops at (after 9...b5) and what it shows instead: Stockfish's line. */
+/** The position the page stops at (after 9...b5) and what it shows instead: the line Claude played there. */
 const MISTAKE_PLY = 18;
-const INSTEAD = ["Na6", "Bxa6", "bxa6", "O-O"];
+const INSTEAD = ["Na6", "Bxa6", "bxa6", "O-O", "Qb4"];
 
 const pool = new EnginePool({ size: 2, hashMb: DEFAULT_HASH_MB });
 

@@ -1,6 +1,5 @@
 import screenshot from "../../docs/images/analysis.png";
 import { PARTS } from "./director.ts";
-import game from "./game.json";
 import { Player } from "./player.ts";
 import { createScene, type Scene } from "./scene.ts";
 import {
@@ -43,8 +42,6 @@ const still = matchMedia("(prefers-reduced-motion: reduce)");
 
 find<HTMLImageElement>(".app img").src = screenshot;
 story.style.setProperty("--length", String(LENGTH));
-find('[data-eval="instead"]').textContent = game.instead[0]!.eval;
-find('[data-eval="mistake"]').textContent = game.moves[MISTAKE - 1]!.eval;
 
 /** Texts that come and go: visible between data-from and data-to, in screens of scroll. */
 const cues = all("[data-from]").map((element) => ({

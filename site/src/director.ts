@@ -62,13 +62,11 @@ export const LID: Track = [
   [4.85, 1],
 ];
 
-/** What Claude draws on the board while it answers: arrows between squares, and squares in red. */
+/** The arrows Claude drew with its answer. */
 export const ARROWS = [
   { from: "c3", to: "b5", color: "#f0605d", show: 6.15, hide: 6.85 },
-  { from: "c4", to: "b5", color: "#f0605d", show: 6.25, hide: 6.85 },
-  { from: "b8", to: "a6", color: "#4ade80", show: 7.25, hide: 7.7 },
+  { from: "c4", to: "b5", color: "#f0c419", show: 6.25, hide: 6.85 },
 ] as const;
-export const LESSON = { squares: ["e8", "f8", "h8"], show: 12.75, hide: 13.6 } as const;
 
 /** The parts of the story: where each one has been told, and what the next button calls it. */
 export const PARTS = [

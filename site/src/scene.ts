@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { pieceGeometries } from "./pieces.ts";
-import { ARROWS, DUCK, LESSON, LID, RISE, shotAt } from "./director.ts";
+import { ARROWS, DUCK, LID, RISE, shotAt } from "./director.ts";
 import { between, clamp, LENGTH, sample, smooth, squareOf, stepAt, STEPS, track } from "./timeline.ts";
 import { createWatcher } from "./watcher.ts";
 
@@ -122,16 +122,6 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
     return { mesh, show, hide };
   });
 
-  const lesson = LESSON.squares.map((square) => {
-    const mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: "#f0605d", transparent: true, opacity: 0, depthWrite: false }),
-    );
-    mesh.position.copy(place(squareOf(square))).y = 0.01;
-    scene.add(mesh);
-    return mesh;
-  });
-
   const watcher = createWatcher();
   watcher.group.position.set(-3.1, 0, -6);
   watcher.group.rotation.y = 0.12;
@@ -213,12 +203,6 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
         mesh.material.opacity = 0.85 * between(at, show, show + 0.15) * (1 - between(at, hide, hide + 0.15));
         mesh.visible = mesh.material.opacity > 0;
       }
-      lesson.forEach((mesh, i) => {
-        const show = LESSON.show + i * 0.12;
-        mesh.material.opacity =
-          0.75 * between(at, show, show + 0.1) * (1 - between(at, LESSON.hide, LESSON.hide + 0.2));
-        mesh.visible = mesh.material.opacity > 0;
-      });
       watcher.group.position.y = -0.9 + sample(RISE, at) + (portrait ? sample(DUCK, at) : 0);
 
       if (still) at = at < 1 ? 0 : at < 15 ? STILL_VIEW : LENGTH;

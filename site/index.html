@@ -56,22 +56,28 @@
               <span>Sees your game vs Paul Morphy · <span class="seen"></span></span>
             </div>
             <div class="log">
-              <p class="asked" data-sent="6">Why was b5 a mistake?</p>
-              <p class="did" data-sent="6.1">Asked Stockfish about 9...b5 · Drew arrows</p>
-              <p data-sent="6.15" data-told="6.65">
-                <b>9...b5</b> attacks the bishop, but White doesn't have to move it. <b>10.Nxb5</b> gives a knight for
-                two pawns, and after <b>10...cxb5 11.Bxb5+</b> your king is stuck in the centre.
+              <!-- Real answers from Claude (Sonnet) in the app, about this game: do not edit them. -->
+              <p class="asked" data-sent="6">I had the black pieces. Why was b5 a mistake, in two sentences?</p>
+              <p class="did" data-sent="6.1">
+                Read the game · Asked Stockfish about the position after 9...b5 · Asked Stockfish about the position
+                after 9.Bg5 with Na6 · Drew arrows
               </p>
-              <p class="asked" data-sent="7.1">What should I have played?</p>
-              <p class="did" data-sent="7.2">Asked Stockfish about 9...Na6 · Showed a line</p>
+              <p data-sent="6.15" data-told="6.65">
+                <b>9...b5</b> attacked the bishop on c4 but let Morphy sacrifice with <b>10.Nxb5</b>, opening lines
+                against your king while your f8 bishop and queenside pieces were still at home (+4.45 for White, and
+                +7.05 after you took with <b>10...cxb5</b>). The engine prefers <b class="alt">9...Na6</b>, developing a
+                piece instead, though White was still clearly better (+2.40).
+              </p>
+              <p class="asked" data-sent="7.1">And what should I have played?</p>
+              <p class="did" data-sent="7.2">9...Na6 10.Bxa6 bxa6 11.O-O Qb4</p>
               <p data-sent="7.25" data-told="7.9">
-                <b>9...Na6</b>. It gets a piece out before anything else. White is still better, but at
-                <span data-eval="instead"></span> instead of <span data-eval="mistake"></span>. Here is how it could go
-                on.
+                You should have played <b class="alt">9...Na6</b>, developing your knight. The board shows the engine's
+                line, 10.Bxa6 bxa6 11.O-O Qb4, where your queen comes out to challenge White's queen. White is still
+                better (+2.40), but that's far less than the +4.45 after <b>9...b5</b>.
               </p>
             </div>
             <div class="ask" aria-hidden="true">
-              <span class="typing" data-type="5.6 5.95 Why was b5 a mistake?|6.8 7.05 What should I have played?"></span>
+              <span class="typing" data-type="5.55 5.95 I had the black pieces. Why was b5 a mistake, in two sentences?|6.8 7.05 And what should I have played?"></span>
               <span class="send"></span>
             </div>
           </div>
@@ -87,15 +93,22 @@
               <span>Sees your game vs Paul Morphy · <span class="seen"></span></span>
             </div>
             <div class="log">
-              <p class="asked" data-sent="12.55">What do I learn from this one?</p>
-              <p class="did" data-sent="12.65">Read the game · Marked three squares</p>
-              <p data-sent="12.7" data-told="13.1">
-                Get your king safe before you pick a fight. When it ended, your king was still on <b>e8</b>, and the
-                bishop on <b>f8</b> and the rook on <b>h8</b> had not moved once.
+              <p class="asked" data-sent="12.55">What is the one thing I should learn from this game?</p>
+              <p data-sent="12.65" data-told="12.95">
+                <strong
+                  >Get your pieces out and your king safe before you start pushing pawns or chasing the opponent's
+                  pieces.</strong
+                >
+                <b>9...b5</b> opened lines while you were behind in development, and in the final position your f8 bishop
+                and h8 rook still haven't moved.
+              </p>
+              <p data-sent="12.9" data-told="13.15">
+                A practical check before each opening move: "Does this develop a piece or help me castle? If not, is it
+                really urgent?"
               </p>
             </div>
             <div class="ask" aria-hidden="true">
-              <span class="typing" data-type="12.2 12.5 What do I learn from this one?"></span>
+              <span class="typing" data-type="12.15 12.5 What is the one thing I should learn from this game?"></span>
               <span class="send"></span>
             </div>
           </div>

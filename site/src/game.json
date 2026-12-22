@@ -262,6 +262,12 @@
    "fen": "r3kb1r/p3qppp/p1p2n2/4p1B1/4P3/1QN5/PPP2PPP/R4RK1",
    "eval": "+2.73",
    "white": 73
+  },
+  {
+   "san": "Qb4",
+   "fen": "r3kb1r/p4ppp/p1p2n2/4p1B1/1q2P3/1QN5/PPP2PPP/R4RK1",
+   "eval": "+2.34",
+   "white": 70
   }
  ]
 }
