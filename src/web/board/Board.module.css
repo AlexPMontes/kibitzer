@@ -1,6 +1,7 @@
 /* chessground needs a sized, square container. */
 .frame {
   width: 100%;
+  position: relative;
   aspect-ratio: 1;
 }
 

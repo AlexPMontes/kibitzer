@@ -76,13 +76,6 @@ function legalMoves(fen: string): Map<string, string[]> {
   return moves;
 }
 
-/** A move dropped on the board, as UCI: pawns reaching the last rank become queens. */
-function playDroppedMove(fen: string, from: string, to: string): boolean {
-  const piece = new Chess(fen).get(from as Parameters<Chess["get"]>[0]);
-  const promotes = piece?.type === "p" && (to[1] === "8" || to[1] === "1");
-  return useAppStore.getState().playMove(`${from}${to}${promotes ? "q" : ""}`);
-}
-
 /** Back to the game, at the move the variation starts from. */
 function leaveVariation(): void {
   const { board, navigate } = useAppStore.getState();
@@ -170,7 +163,7 @@ function AnalysisView({ game }: { game: Game }) {
           badge={badge}
           arrows={arrows}
           moves={moves}
-          onMove={(from, to) => playDroppedMove(view.fen, from, to)}
+          onMove={(from, to, promotion) => useAppStore.getState().playMove(`${from}${to}${promotion ?? ""}`)}
         />
         {player(orientation)}
       </section>
