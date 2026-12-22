@@ -326,3 +326,75 @@ move (42...Rxd6).
   English): 8 tool calls, four moments (15.Rad1 and the trapped bishop, 29...Bg5 and 30.Qxf8+,
   32.Rf3 instead of Rfb8, the queen left on b5), two lessons; every number and claim checked
   against the analysis was right.
+
+## Step 11: measurement (2026-12-22)
+
+`npm run measure` now runs through the server the app runs (`startServer` and the WebSocket, with
+a wrapper around `runClaudeTurn` that reads Claude's stream): analysis, board facts, variations
+and the summary button included. Sample game, a throwaway home per model, nine messages: (1) the
+summary button, (2–6) the Phase 0 messages ("White's 12th move" → 23, "Black's 16th" → 32, the
+queen sacrifice → 31, "what just happened?" at 19, "back to 4...Bxf3" → 8), (7) the user plays
+5.gxf3 instead of 5.Qxf3 on the board and asks about it, (8) "why is 9...b5 bad?" and (9) "what
+should Black have played instead of 10...cxb5?" (the two moves that cost the most, picked from
+the analysis). "Unchecked" lists moves Claude wrote outside markers that no prompt or tool result
+of the conversation contained (moves with a piece letter, a capture, castling or a move number;
+bare pawn moves and Spanish piece letters are not detected, so the replies were also read by
+hand).
+
+**Sonnet 5.5**:
+
+| # | First token | Total | API calls | Context | Output | Cost | Tools | Board | Links | Unchecked |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 14.7 s | 15.4 s | 4 | 10,423 | 1,783 | $0.047 | get_game_context, describe_position ×4, evaluate_position, go_to_move, draw_arrows | ply 20 | 9/9 | 0 |
+| 2 | 3.5 s | 4.3 s | 2 | 12,032 | 266 | $0.009 | go_to_move(23) | 23 ✓ | 1/1 | 0 |
+| 3 | 3.8 s | 4.6 s | 3 | 12,969 | 245 | $0.009 | go_to_move(32), draw_arrows | 32 ✓ | 2/2 | 0 |
+| 4 | 7.8 s | 8.6 s | 3 | 14,553 | 794 | $0.016 | go_to_move(31), is_legal_move, draw_arrows | 31 ✓ | 3/3 | 0 |
+| 5 | 4.3 s | 5.2 s | 2 | 15,202 | 423 | $0.009 | draw_arrows | 19 | 3/3 | 0 |
+| 6 | 3.0 s | 3.8 s | 2 | 16,105 | 205 | $0.007 | go_to_move(8) | 8 ✓ | 3/3 | 0 |
+| 7 | 8.8 s | 9.6 s | 3 | 18,019 | 930 | $0.019 | evaluate_position(8 + gxf3, 2 lines), show_variation | variation 4/4 | 1/1 | 0 |
+| 8 | 6.1 s | 6.8 s | 3 | 20,234 | 647 | $0.018 | evaluate_position, describe_position, go_to_move(18), draw_arrows | 18 | 4/4 | 0 |
+| 9 | 7.4 s | 8.1 s | 3 | 22,239 | 774 | $0.019 | show_variation ×2 (Qb4+ line) | variation 8/8 | 1/1 | 0 |
+
+**Opus 5.5**:
+
+| # | First token | Total | API calls | Context | Output | Cost | Tools | Board | Links | Unchecked |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 10.5 s | 11.3 s | 2 | 7,895 | 963 | $0.060 | get_game_context, describe_position, go_to_move | ply 20 | 12/12 | 0 |
+| 2 | 4.7 s | 5.4 s | 2 | 9,400 | 246 | $0.016 | go_to_move(23) | 23 ✓ | 3/3 | 0 |
+| 3 | 4.5 s | 5.3 s | 2 | 10,113 | 214 | $0.012 | go_to_move(32) | 32 ✓ | 3/3 | 0 |
+| 4 | 7.6 s | 8.5 s | 3 | 12,243 | 536 | $0.028 | go_to_move(31), describe_position, evaluate_position, draw_arrows | 31 ✓ | 3/3 | 0 |
+| 5 | 7.3 s | 8.0 s | 2 | 13,835 | 512 | $0.023 | describe_position, evaluate_position | 19 | 4/4 | 0 |
+| 6 | 4.3 s | 5.2 s | 2 | 14,851 | 238 | $0.016 | go_to_move(8) | 8 ✓ | 3/3 | 0 |
+| 7 | 9.2 s | 10.1 s | 2 | 16,795 | 618 | $0.028 | evaluate_position ×2 | variation 1/1 | 1/1 | 0 |
+| 8 | 9.0 s | 9.7 s | 2 | 19,263 | 749 | $0.034 | go_to_move(18), evaluate_position, describe_position, draw_arrows | 18 | 4/4 | 0 |
+| 9 | 5.8 s | 6.6 s | 2 | 20,480 | 469 | $0.023 | show_variation (Qb4+ line) | variation 8/8 | 1/1 | 0 |
+
+Start-up (spawn → MCP connected) was 0.3–0.5 s for every message, as in Phase 0. Totals for nine
+messages: Sonnet $0.152, Opus $0.240.
+
+Findings:
+
+- **Accuracy.** Both models took the board to the right ply every time (10/10), every clickable
+  move was right (Sonnet 27/27, Opus 34/34), and no alternative was unchecked (target met). Every
+  evaluation, best move, line, pin and material count in the replies was checked by hand against
+  the analysis, `evaluate_position` and `describe_position`, and was right. Two nits: Opus said
+  5.Qxf3 "gave +1.56" (the one-line evaluation of the position before it; the analysis has +1.69
+  after it, both are Stockfish's), and both said "your king" on the sample game, where the user's
+  side is unknown.
+- **The summary works without guidance beyond the candidates.** Both picked 6...Nf6, 9...b5 and
+  10...cxb5 with the right evals and best moves; Sonnet closed with the queen sacrifice, Opus with
+  15...Nxd7 (mate in 2, Qxd7 instead). Sonnet checked more first (7 tool calls, 14.7 s to the
+  first token, while the board moves and the tool chips show); Opus 3 calls.
+- **The user's own move (7).** Both evaluated gxf3 (+1.10 against +1.69) and explained the
+  doubled pawns and the e5 pawn left hanging (a board fact); Sonnet also played Stockfish's
+  answer 5...Nc6 6.c3 Nxe5 on the board.
+- **Context.** The base is now about 8–10k tokens (system prompt with board facts and variations,
+  eight tools, the annotated game: 1,926 characters for this 33-ply game), against 3k in Phase 0,
+  and history adds 1–2k per message. It is cached after the first message, so it costs little;
+  "New chat" still matters for long conversations.
+- **Cost.** The Phase 0 messages (2–6) cost Sonnet $0.050 (Phase 0: $0.039) and Opus $0.095
+  (Phase 0: $0.107): about the same, despite the larger context. Over the whole script Opus cost
+  1.6× Sonnet (3× in Phase 0), because Sonnet makes more tool calls and writes longer replies.
+- **Decision: Sonnet stays the default.** Same accuracy, cheaper, and as fast or faster except on
+  the summary. Opus writes slightly richer explanations (move 9: why the exchange of queens also
+  unpins f6) and stays one click away.
