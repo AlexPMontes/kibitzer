@@ -1,6 +1,7 @@
 import { Chess } from "chess.js";
 import { positionFacts, type LastMove, type PositionFacts } from "../shared/boardFacts.ts";
 import { annotateGame, type MoveAnnotation } from "../shared/annotate.ts";
+import { formatSeconds, moveClocks } from "../shared/clock.ts";
 import { JUDGEMENT_SYMBOL, type Judgement } from "../shared/classify.ts";
 import { clampPly, fenAtPly, moveLabel, uciToSan, type Color, type Game } from "../shared/game.ts";
 import type { BoardStore } from "./boardStore.ts";
@@ -84,6 +85,9 @@ const READING_GUIDE = [
   '"best X" belongs to the marked move on the same line: X is what that same player should have played instead (the engine\'s first choice), which would have kept the eval of the line above.',
 ];
 
+const CLOCK_GUIDE =
+  '"clock 3:46 (3.5s)" at the end of a move line: that player had 3:46 left after the move, and the move took them 3.5 seconds.';
+
 /**
  * Text form of the game for Claude: headers, then one line per move with Stockfish's annotation
  * ("ply 46: 23...Rf7 you 0.00 ?? best Kh7"), compact so a long game stays small.
@@ -121,6 +125,9 @@ export function gameContextText(board: BoardStore, source?: GameContextSource): 
     lines.push(errorCounts(game, annotations, side, analysed === total));
   }
 
+  const clocks = moveClocks(game);
+  if (clocks.some((clock) => clock !== null)) lines.push(CLOCK_GUIDE);
+
   lines.push("", `Moves (${plies.length} plies; ply 0 is the start position):`);
   for (const move of plies) {
     const parts = [`ply ${move.ply}: ${moveLabel(move)}`];
@@ -132,13 +139,22 @@ export function gameContextText(board: BoardStore, source?: GameContextSource): 
       if (note.judgement) parts.push(JUDGEMENT_SYMBOL[note.judgement]);
       if (note.best) parts.push(`best ${uciToSan(fenAtPly(game, move.ply - 1), note.best)}`);
     }
+    const clock = clocks[move.ply - 1];
+    if (clock) {
+      parts.push(`clock ${formatSeconds(clock.left)}${clock.spent === null ? "" : ` (${formatSeconds(clock.spent)})`}`);
+    }
     lines.push(parts.join(" "));
   }
   return lines.join("\n");
 }
 
 /** "Errors: you (Black) 2 ?!, 1 ?, 0 ??; opponent (White) 1 ?!, 0 ?, 1 ??." */
-export function errorCounts(game: Game, annotations: readonly MoveAnnotation[], side: Color | null, done: boolean): string {
+export function errorCounts(
+  game: Game,
+  annotations: readonly MoveAnnotation[],
+  side: Color | null,
+  done: boolean,
+): string {
   const count = (color: Color) => {
     const judged = annotations.filter((note, index) => game.plies[index]!.color === color && note.judgement);
     const of = (judgement: Judgement) => judged.filter((note) => note.judgement === judgement).length;

@@ -34,4 +34,15 @@ describe("get_game_context text", () => {
     expect(text).toContain("Errors so far: White 0 ?!, 0 ?, 0 ??; Black 0 ?!, 0 ?, 0 ??.");
     expect(text).toContain("ply 2: 1...e5 +0.30 top\nply 3: 2.Qh5\nply 4: 2...Nc6\n");
   });
+
+  it("adds each move's clock, explained, only when the PGN has them", () => {
+    const moves = "1. e4 {[%clk 0:04:59.8]} 1... e5 {[%clk 0:04:50]} 2. Qh5 {[%clk 0:03:46.9]} 2... Nc6";
+    const timed = new BoardStore("timed", parsePgn(`[TimeControl "300"]\n\n${moves}`));
+    const text = gameContextText(timed);
+    expect(text).toContain('"clock 3:46 (3.5s)"');
+    expect(text).toContain(
+      "ply 1: 1.e4 clock 4:59\nply 2: 1...e5 clock 4:50\nply 3: 2.Qh5 clock 3:46 (1:12)\nply 4: 2...Nc6",
+    );
+    expect(gameContextText(board)).not.toContain("clock");
+  });
 });

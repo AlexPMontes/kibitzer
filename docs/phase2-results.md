@@ -59,3 +59,13 @@ Not legal advice: a reading of the public pages on this date. They have changed 
   and opening a game played as Black.
 - Left for step 2: the opponent's picture (one more request per player), which games are already
   analysed, and chess.com's accuracies (kept in the saved months, not shown).
+
+### Clocks and the final position (2026-12-22)
+
+- Real use showed the summary missing that a game lost on time was still winning. It now gets the
+  final position's eval, each player's last clock, the user's slowest moves and, for each decisive
+  moment, how long the move took. `get_game_context` shows the clock next to every move.
+- The times come from the `[%clk]` comments of chess.com and lichess PGNs. Without them, or with a
+  time control the app cannot read, nothing is guessed: the time per move, or all of it, is left out.
+- Checked by running the new summary prompt once with Sonnet on that game: it opens with the loss on
+  time in a winning position, and points out a blunder played in 3.5 s with 3:46 left.

@@ -1,10 +1,11 @@
 import { annotateGame } from "../../shared/annotate.ts";
 import { positionFacts } from "../../shared/boardFacts.ts";
 import { JUDGEMENT_SYMBOL, winPercent } from "../../shared/classify.ts";
+import { formatSeconds, moveClocks } from "../../shared/clock.ts";
 import { fenAtPly, moveLabel, playerName, uciToSan, type Color, type Game } from "../../shared/game.ts";
 import type { PositionAnalysis } from "../../shared/protocol.ts";
 import { errorCounts } from "../boardTools.ts";
-import { formatEvaluation, gameOverIn, numberedLine, playMoves } from "../engine/evaluate.ts";
+import { describeEvaluation, formatEvaluation, gameOverIn, numberedLine, playMoves } from "../engine/evaluate.ts";
 
 /** What the user sees in the chat when they ask for a summary. */
 export const SUMMARY_REQUEST_TEXT = "Summarize this game";
@@ -13,6 +14,8 @@ export const SUMMARY_REQUEST_TEXT = "Summarize this game";
 const MAX_CANDIDATES = 6;
 /** Smaller swings (in winning-chance points, 0-100) are not decisive moments. */
 const MIN_SWING = 10;
+/** How many of the user's slowest moves Claude gets. */
+const SLOWEST_MOVES = 3;
 
 export interface SummaryMoment {
   readonly ply: number;
@@ -108,10 +111,44 @@ function momentDetails(game: Game, positions: readonly (PositionAnalysis | null)
     const bestLine = lineFrom(game, positions, moment.ply - 1);
     if (bestLine) details.push(`Stockfish's line with it: ${bestLine}`);
   }
+  const clock = moveClocks(game)[moment.ply - 1];
+  if (clock) {
+    const spent = clock.spent === null ? "" : `the move took ${formatSeconds(clock.spent)}; `;
+    details.push(`Clock: ${spent}${formatSeconds(clock.left)} left after it.`);
+  }
   return details.map((detail) => `  ${detail}`);
 }
 
-/** "Paul Morphy (White) vs Duke Karl (Black), 1-0, checkmate (17.Rd8#)." plus the error counts. */
+/** Each player's last clock and the user's slowest moves; nothing when the PGN has no clocks. */
+function clockLines(game: Game, side: Color | null): string[] {
+  const moves = moveClocks(game).flatMap((clock, index) => (clock ? [{ move: game.plies[index]!, ...clock }] : []));
+  const lastOf = (color: Color) => {
+    const last = moves.findLast(({ move }) => move.color === color);
+    const name = `${color === "white" ? "White" : "Black"}${color === side ? " (the user)" : ""}`;
+    return last ? [`${name} ${formatSeconds(last.left)} after ${moveLabel(last.move)}`] : [];
+  };
+  const last = [...lastOf("white"), ...lastOf("black")];
+  const lines = last.length > 0 ? [`Time left after each player's last move: ${last.join(", ")}.`] : [];
+  const slowest = moves
+    .flatMap(({ move, spent }) => (move.color === side && spent !== null ? [{ move, spent }] : []))
+    .sort((a, b) => b.spent - a.spent)
+    .slice(0, SLOWEST_MOVES)
+    .map(({ move, spent }) => `ply ${move.ply} ${moveLabel(move)} (${formatSeconds(spent)})`);
+  if (slowest.length > 0) lines.push(`The user's slowest moves: ${slowest.join(", ")}.`);
+  return lines;
+}
+
+/** Who stood better when a game ended without a mate: it may have been lost on time while winning. */
+function finalPosition(game: Game, positions: readonly (PositionAnalysis | null)[]): string[] {
+  const last = game.plies.at(-1);
+  const final = positions[game.plies.length];
+  if (!last || !final || final.eval.kind === "over") return [];
+  return [
+    `Final position, after ${moveLabel(last)}: eval ${formatEvaluation(final.eval)} (${describeEvaluation(final.eval)}).`,
+  ];
+}
+
+/** "Paul Morphy (White) vs Duke Karl (Black), 1-0, checkmate (17.Rd8#)." plus the final position, clocks and error counts. */
 function gameHeader(game: Game, positions: readonly (PositionAnalysis | null)[], side: Color | null): string[] {
   const name = (color: Color) =>
     `${playerName(game, color)} (${color === "white" ? "White" : "Black"}${color === side ? ", the user" : ""})`;
@@ -122,7 +159,12 @@ function gameHeader(game: Game, positions: readonly (PositionAnalysis | null)[],
     : (game.headers.Termination ?? "no checkmate on the board (resignation, time or agreement)");
   const result = game.headers.Result ?? "*";
   const annotations = annotateGame(game, positions);
-  return [`${name("white")} vs ${name("black")}: ${result}, ${ending}.`, errorCounts(game, annotations, side, true)];
+  return [
+    `${name("white")} vs ${name("black")}: ${result}, ${ending}.`,
+    ...finalPosition(game, positions),
+    ...clockLines(game, side),
+    errorCounts(game, annotations, side, true),
+  ];
 }
 
 /**
@@ -150,9 +192,14 @@ export function summaryInstruction(
   });
   return [
     `The user pressed "${SUMMARY_REQUEST_TEXT}". Write a short summary of the game, in the user's language (their browser is set to "${language}"):`,
-    "1. The result and how the game was decided, in one or two sentences.",
+    "1. The result and how the game was decided, in one or two sentences. If the final position's eval contradicts the result (a player lost on time or resigned while better), say so here.",
     "2. The 3 or 4 decisive moments, one short paragraph each: the move as [[ply: SAN]], what happened, how much it changed the evaluation (quote the evals below exactly as written), and what was better.",
     "3. One or two lessons the user can apply in their next games.",
+    ...(game.clocks.some((clock) => clock !== null)
+      ? [
+          "The clock times below are from the game. Use them where they explain something: a mistake played in a few seconds with plenty of time left, time trouble, a long think that left them short later. Quote them as written, and do not mention the clock where it explains nothing.",
+        ]
+      : []),
     "Everything you need is below: the result, the error counts, and for each candidate the board facts and Stockfish's lines, from the app and the engine. For this summary, skip get_game_context, describe_position and evaluate_position (use them only for a moment you add yourself), and start writing right away. Write the whole summary first; then, as your only tool call, take the board to the most important moment with go_to_move (no arrows, no variations: the user can ask).",
     "",
     "The game:",

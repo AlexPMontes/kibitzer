@@ -65,4 +65,27 @@ describe("game summary", () => {
       ),
     ).toContain("no large swings");
   });
+
+  it("tells who stood better when the time ran out, and gives the clocks when the PGN has them", () => {
+    const timed = parsePgn(
+      '[White "Ann"]\n[Black "Ben"]\n[Result "1-0"]\n[TimeControl "60"]\n[Termination "Ann won on time"]\n\n' +
+        "1. e4 {[%clk 0:00:59]} 1... e5 {[%clk 0:00:58]} 2. Qh5 {[%clk 0:00:50]} 2... Nc6 {[%clk 0:00:03.5]} " +
+        "3. Qxf7+ {[%clk 0:00:48.2]} 1-0",
+    );
+    const text = summaryInstruction(
+      timed,
+      [0, 0, 0, 0, 0, -900].map((cp) => level(cp)),
+      "black",
+      "en",
+    );
+    expect(text).toContain("Final position, after 3.Qxf7+: eval -9.00 (Black is better by 9.00).");
+    expect(text).toContain(
+      "Time left after each player's last move: White 48s after 3.Qxf7+, Black (the user) 3.5s after 2...Nc6.",
+    );
+    expect(text).toContain("The user's slowest moves: ply 4 2...Nc6 (54s).");
+    expect(text).toContain("  Clock: the move took 1.8s; 48s left after it.");
+    // The sample game has no clocks and ends in mate.
+    const plain = summaryInstruction(game, positions(), "black", "en");
+    expect(plain).not.toMatch(/clock|Time left|slowest/i);
+  });
 });

@@ -1,4 +1,5 @@
 import { Chess } from "chess.js";
+import { readClock } from "./clock.ts";
 
 export type Color = "white" | "black";
 
@@ -21,6 +22,8 @@ export interface Game {
   /** Position before the first move (ply 0). */
   readonly startFen: string;
   readonly plies: readonly GamePly[];
+  /** Seconds left to the player after each move (index 0 is ply 1), null where the PGN has no clock. */
+  readonly clocks: readonly (number | null)[];
 }
 
 /** Parses a PGN's mainline. Throws if the PGN is invalid. */
@@ -29,19 +32,19 @@ export function parsePgn(pgn: string): Game {
   chess.loadPgn(pgn);
   const history = chess.history({ verbose: true });
   const startFen = history[0]?.before ?? chess.fen();
-  const plies = history.map(
-    (move, index): GamePly => ({
-      ply: index + 1,
-      moveNumber: Number(move.before.split(" ")[5]),
-      color: move.color === "w" ? "white" : "black",
-      san: move.san,
-      from: move.from,
-      to: move.to,
-      uci: move.lan,
-      fen: move.after,
-    }),
-  );
-  return { headers: chess.getHeaders(), startFen, plies };
+  const plies = history.map((move, index): GamePly => ({
+    ply: index + 1,
+    moveNumber: Number(move.before.split(" ")[5]),
+    color: move.color === "w" ? "white" : "black",
+    san: move.san,
+    from: move.from,
+    to: move.to,
+    uci: move.lan,
+    fen: move.after,
+  }));
+  const comments = new Map(chess.getComments().map(({ fen, comment }) => [fen, comment]));
+  const clocks = plies.map(({ fen }) => readClock(comments.get(fen) ?? ""));
+  return { headers: chess.getHeaders(), startFen, plies, clocks };
 }
 
 /** Clamps `ply` to the game's range: 0 (start) to the last ply. */
