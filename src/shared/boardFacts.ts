@@ -136,8 +136,14 @@ function exposure(chess: Chess, piece: Piece): { attackers: Piece[]; defenders: 
   const parts = [`attacked by ${list(attackers)}`];
   parts.push(defenders.length > 0 ? `defended by ${list(defenders)}` : "not defended");
   if (attackers.length > 0) {
-    if (defenders.length === 0) parts.push("hanging: it can be taken for free");
-    else if (VALUE[attackers[0]!.type] < VALUE[piece.type]) parts.push("attacked by a cheaper piece");
+    if (defenders.length === 0) {
+      // With its side to move, a hanging piece can still be saved; otherwise it is lost for nothing.
+      parts.push(
+        chess.turn() === piece.color
+          ? `hanging, but ${sideName(piece.color)} is to move and can still save it`
+          : "hanging: it can be taken for free",
+      );
+    } else if (VALUE[attackers[0]!.type] < VALUE[piece.type]) parts.push("attacked by a cheaper piece");
   }
   return { attackers, defenders, text: `${pieceLabel(piece)}: ${parts.join("; ")}` };
 }
@@ -251,8 +257,11 @@ function lastMoveFact(last: LastMove): string {
   if (hits.length === 0 && !checksFrom.includes(move.to)) {
     parts.push(`from ${move.to} the ${NAME[moved.type]} attacks no enemy piece and no undefended pawn`);
   }
+  // Fork targets are pieces: attacking two loose pawns is not a fork worth the name.
   const forked = hits.filter(
-    (piece) => after.attackers(piece.square, piece.color).length === 0 || VALUE[piece.type] > VALUE[moved.type],
+    (piece) =>
+      (piece.type !== "p" && after.attackers(piece.square, piece.color).length === 0) ||
+      VALUE[piece.type] > VALUE[moved.type],
   );
   // A fork needs the forking piece to survive: one that can just be taken (for free, or by a cheaper
   // piece) is not one.

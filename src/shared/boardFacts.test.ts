@@ -29,7 +29,9 @@ describe("positionFacts", () => {
       "5.b4: pawn b2 to b4; the pawn now attacks Na5 (not defended) and Bc5 (not defended); " +
         "so it is a fork: it attacks two targets at once.",
     );
-    expect(facts.attacked.black).toContain("Na5: attacked by pawn b4; not defended; hanging: it can be taken for free");
+    expect(facts.attacked.black).toContain(
+      "Na5: attacked by pawn b4; not defended; hanging, but Black is to move and can still save it",
+    );
     expect(facts.attacked.black.some((fact) => fact.startsWith("Bc5: attacked by pawn b4;"))).toBe(true);
     expect(facts.material).toBe("White Q 2R 2B 2N 8P (39), Black Q 2R 2B 2N 8P (39). Material is equal.");
   });
@@ -38,7 +40,9 @@ describe("positionFacts", () => {
     // 4...Na5 hits the bishop on c4, not anything else.
     const facts = afterMoves(["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "c3", "Na5"]);
     expect(facts.lastMove).toBe("4...Na5: knight c6 to a5; the knight now attacks Bc4 (not defended).");
-    expect(facts.attacked.white).toEqual(["Bc4: attacked by Na5; not defended; hanging: it can be taken for free"]);
+    expect(facts.attacked.white).toEqual([
+      "Bc4: attacked by Na5; not defended; hanging, but White is to move and can still save it",
+    ]);
   });
 
   it("finds pins against the queen and the king", () => {
@@ -77,6 +81,11 @@ describe("positionFacts", () => {
     expect(facts.attacked.black).toEqual([
       "Rg1: attacked by Rc1, Kh1; not defended; hanging: it can be taken for free",
     ]);
+  });
+
+  it("does not call a check that also hits a loose pawn a fork", () => {
+    const facts = afterMoves(["Qd5+"], "6k1/1p6/8/8/8/8/8/3Q2K1 w - - 0 1");
+    expect(facts.lastMove).toBe("1.Qd5+: queen d1 to d5; gives check; the queen now attacks pawn b7 (not defended).");
   });
 
   it("finds discovered checks and attacks", () => {
