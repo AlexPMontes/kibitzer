@@ -69,3 +69,18 @@ Not legal advice: a reading of the public pages on this date. They have changed 
   time control the app cannot read, nothing is guessed: the time per move, or all of it, is left out.
 - Checked by running the new summary prompt once with Sonnet on that game: it opens with the loss on
   time in a winning position, and points out a blunder played in 3.5 s with 3:46 left.
+
+## Step 2: games list (2026-12-22)
+
+- The chess.com list is the main one. Analysed games show the user's blunders and mistakes, and
+  unfinished analyses how far they got. "Other games" has only those not in that list, and pasting
+  a PGN is behind a button once there is a username.
+- A saved game remembers its chess.com id. Games pasted before are recognised (players, date and
+  moves) the first time the list loads.
+- The players are above and below the board: picture, name, rating and, if the PGN has clocks, the
+  time left at the move shown. In a variation the clocks stay at the move it starts from.
+- Pictures are asked for only in games known to be in the user's chess.com list, one request at a
+  time, and kept for a day. Opening any other game contacts nobody.
+- Left out: chess.com's accuracies (10 of 81 games this month had them), search and filters.
+- Checked with the tests, the web build, and the server on a copy of real data without network: the
+  four games opened so far were matched to the list. The new layout was not looked at in a browser.
