@@ -53,6 +53,7 @@ describe("chess MCP tools", () => {
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toEqual([
       "clear_arrows",
+      "describe_position",
       "draw_arrows",
       "evaluate_position",
       "get_current_position",
@@ -132,6 +133,27 @@ describe("chess MCP tools", () => {
     const no = JSON.parse((await call("is_legal_move", { ply: 17, move: "Ke6" })).text);
     expect(no.legal).toBe(false);
     expect(no.legalMoves).toContain("Nbd7");
+  });
+
+  it("describe_position gives the board facts of the viewed position, a game ply or a line", async () => {
+    board.navigate(17, null);
+    const viewed = JSON.parse((await call("describe_position")).text);
+    expect(viewed.position).toBe("after 9.Bg5 (ply 17), the position the user is viewing");
+    expect(viewed.lastMove).toMatch(/^9\.Bg5: bishop c1 to g5; the bishop now attacks Nf6/);
+    expect(viewed.pins).toContain(
+      "Black's Nf6 is pinned to its queen on e7 by White's Bg5: if it moves, the queen can be taken.",
+    );
+
+    const line = JSON.parse((await call("describe_position", { ply: 17, moves: ["Qb4"] })).text);
+    expect(line.position).toBe("after 9.Bg5 (ply 17), then 9...Qb4");
+    expect(line.lastMove).toBe(
+      "9...Qb4: queen e7 to b4; the queen now attacks Bc4 (defended), Qb3 (defended) and Nc3 (defended).",
+    );
+
+    await call("show_variation", { from_ply: 22, moves: ["Bxf6", "Qxf6"] });
+    const variation = JSON.parse((await call("describe_position")).text);
+    expect(variation.position).toMatch(/^the position the user is viewing, in the variation 12\.Bxf6 Qxf6/);
+    expect(variation.lastMove).toMatch(/^12\.\.\.Qxf6: queen e7 to f6; captures the bishop on f6/);
   });
 
   it("show_variation plays a line on the board, which Claude's next tools then see", async () => {

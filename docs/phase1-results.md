@@ -253,3 +253,21 @@ move (42...Rxd6).
   show lines instead of offering them, the rerun (11 s, 4 tool calls) showed 13...Nd4 14.c3 Nxf3+
   15.gxf3 c6 16.Bb3 Bb6, Stockfish's line. Its explanation still invents a detail ("Nd4 attacks
   the bishop on d5"), the known gap that board facts in the tools should close.
+
+## Step 8b: board facts, `describe_position` (2026-12-22)
+
+- Claude invented the tactics behind its explanations ("13...Na5 attacks the bishop on d5"): the
+  numbers and lines came from tools, the attacks from imagining the board. New tool
+  `describe_position` (same position arguments as `evaluate_position`, instant, no engine)
+  returns facts computed with chess.js: what the last move did (new attacks, check, fork,
+  discovered attacks, or "attacks no enemy piece"), each side's attacked pieces with attackers
+  and defenders (hanging, attacked by a cheaper piece), pins against king and queen, and
+  material. The system prompt allows claims about attacks, defences, pins, forks and hanging
+  pieces only when this tool or a Stockfish line shows them.
+- Left out on purpose: exchange calculation (the eval covers it), king safety, pawn structure.
+- Real Sonnet runs with the author's two questions about 13...Na5 and the final mate: Claude
+  called `describe_position` on its own each time. The first run still sold Na5 as "the idea of
+  attacking the d5 bishop"; with the explicit "attacks no enemy piece" fact and a prompt line
+  saying unlisted attacks do not exist, the rerun said the knight on a5 attacked nothing, named
+  the pawn fork on a5 and c5, and the pin of Nf3 (13 s, Stockfish's 13...Nd4 line on the board).
+  Sonnet sometimes passes numbers as strings ("25"), which the tool schema rejects; it retries.

@@ -1,4 +1,5 @@
 import { Chess } from "chess.js";
+import { positionFacts, type LastMove } from "../shared/boardFacts.ts";
 import { annotateGame, type MoveAnnotation } from "../shared/annotate.ts";
 import { JUDGEMENT_SYMBOL, type Judgement } from "../shared/classify.ts";
 import { clampPly, fenAtPly, moveLabel, uciToSan, type Color, type Game } from "../shared/game.ts";
@@ -165,12 +166,15 @@ interface ResolvedPosition {
   readonly startFen: string;
   /** Position to look at, after `moves`. */
   readonly fen: string;
+  /** The move that led to `fen`, when there is one. */
+  readonly last: LastMove | null;
 }
 
 function resolvePosition(board: BoardStore, input: PositionInput): ResolvedPosition {
   if (input.fen !== undefined && input.ply !== undefined) throw new Error("Give either ply or fen, not both.");
   let startFen: string;
   let description: string;
+  let last: LastMove | null = null;
   if (input.fen !== undefined) {
     try {
       startFen = new Chess(input.fen).fen();
@@ -179,19 +183,28 @@ function resolvePosition(board: BoardStore, input: PositionInput): ResolvedPosit
     }
     description = "the given FEN";
   } else if (input.ply === undefined && board.view.variation) {
+    const { moves, index } = board.view.variation;
+    const move = moves[index - 1]!;
     startFen = board.view.fen;
     description = `the position the user is viewing, in the variation ${variationDescription(board)}`;
+    const fenBefore = index > 1 ? moves[index - 2]!.fen : fenAtPly(board.game, moves[0]!.ply - 1);
+    last = { fenBefore, move: move.uci, label: moveLabel(move) };
   } else {
     const ply = clampPly(board.game, input.ply ?? board.state.ply);
     const move = board.game.plies[ply - 1];
     startFen = fenAtPly(board.game, ply);
     description = move ? `after ${moveLabel(move)} (ply ${ply})` : "the starting position (ply 0)";
+    if (move) last = { fenBefore: fenAtPly(board.game, ply - 1), move: move.uci, label: moveLabel(move) };
     if (input.ply === undefined) description += ", the position the user is viewing";
   }
   const moves = input.moves ?? [];
   const fen = playMoves(startFen, moves);
-  if (moves.length > 0) description += `, then ${numberedLine(startFen, moves)}`;
-  return { description, startFen, fen };
+  if (moves.length > 0) {
+    description += `, then ${numberedLine(startFen, moves)}`;
+    const fenBefore = playMoves(startFen, moves.slice(0, -1));
+    last = { fenBefore, move: moves.at(-1)!, label: numberedLine(fenBefore, moves.slice(-1)) };
+  }
+  return { description, startFen, fen, last };
 }
 
 /** MCP tool handlers that read and drive the server-side board and query Stockfish. */
@@ -213,6 +226,10 @@ export function createBoardToolHandlers(
         ...(engine.nodes === undefined ? {} : { nodes: engine.nodes }),
       });
       return { position: position.description, ...evaluation };
+    },
+    describePosition(input) {
+      const position = resolvePosition(board, input);
+      return { position: position.description, ...positionFacts(position.fen, position.last ?? undefined) };
     },
     isLegalMove(input) {
       const position = resolvePosition(board, input);

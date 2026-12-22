@@ -39,6 +39,8 @@ export interface ChessToolHandlers {
   getGameContext(): string;
   evaluatePosition(input: PositionInput & { readonly lines?: number | undefined }): Promise<unknown>;
   isLegalMove(input: PositionInput & { readonly move: string }): unknown;
+  /** Attacks, defences, pins, material and what the last move did, computed from the position. */
+  describePosition(input: PositionInput): unknown;
 }
 
 function jsonResult(value: unknown) {
@@ -163,6 +165,21 @@ export function createChessMcpServer(handlers: ChessToolHandlers): McpServer {
       },
     },
     async (input) => jsonResult(await handlers.evaluatePosition(input)),
+  );
+
+  server.registerTool(
+    "describe_position",
+    {
+      description:
+        "Get the facts of a position, computed from the board (same position arguments as " +
+        "evaluate_position; without them, the position the user is viewing): what the last move did " +
+        "(what it attacks, check, fork, discovered attacks), each side's attacked pieces with their " +
+        "attackers and defenders (hanging pieces), pins, and material. Instant. Call it before explaining " +
+        "why a move is good or bad: say that a piece attacks, defends, pins, forks or hangs only if this " +
+        "tool or a Stockfish line shows it.",
+      inputSchema: positionSchema,
+    },
+    (input) => jsonResult(handlers.describePosition(input)),
   );
 
   server.registerTool(
