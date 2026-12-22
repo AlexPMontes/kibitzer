@@ -1,5 +1,5 @@
 import { Chess } from "chess.js";
-import { positionFacts, type LastMove } from "../shared/boardFacts.ts";
+import { positionFacts, type LastMove, type PositionFacts } from "../shared/boardFacts.ts";
 import { annotateGame, type MoveAnnotation } from "../shared/annotate.ts";
 import { JUDGEMENT_SYMBOL, type Judgement } from "../shared/classify.ts";
 import { clampPly, fenAtPly, moveLabel, uciToSan, type Color, type Game } from "../shared/game.ts";
@@ -207,6 +207,15 @@ function resolvePosition(board: BoardStore, input: PositionInput): ResolvedPosit
   return { description, startFen, fen, last };
 }
 
+function factsOf(position: ResolvedPosition): PositionFacts {
+  return positionFacts(position.fen, position.last ?? undefined);
+}
+
+/** What the board shows plus its facts, so Claude has them whenever it looks at a position. */
+function withFacts(board: BoardStore) {
+  return { ...positionInfo(board), boardFacts: factsOf(resolvePosition(board, {})) };
+}
+
 /** MCP tool handlers that read and drive the server-side board and query Stockfish. */
 export function createBoardToolHandlers(
   board: BoardStore,
@@ -216,20 +225,22 @@ export function createBoardToolHandlers(
   return {
     async evaluatePosition(input) {
       const position = resolvePosition(board, input);
+      const boardFacts = factsOf(position);
       const known = (input.lines ?? 1) === 1 ? engine.known?.(position.fen) : null;
       if (known && known.eval.kind !== "over") {
         const lines = [{ evaluation: known.eval, pv: known.pv }];
-        return { position: position.description, ...presentLines(position.fen, lines, engine.nodes ?? EVALUATE_NODES) };
+        const evaluation = presentLines(position.fen, lines, engine.nodes ?? EVALUATE_NODES);
+        return { position: position.description, ...evaluation, boardFacts };
       }
       const evaluation = await evaluatePosition(engine.pool, position.fen, {
         lines: input.lines ?? 1,
         ...(engine.nodes === undefined ? {} : { nodes: engine.nodes }),
       });
-      return { position: position.description, ...evaluation };
+      return { position: position.description, ...evaluation, boardFacts };
     },
     describePosition(input) {
       const position = resolvePosition(board, input);
-      return { position: position.description, ...positionFacts(position.fen, position.last ?? undefined) };
+      return { position: position.description, ...factsOf(position) };
     },
     isLegalMove(input) {
       const position = resolvePosition(board, input);
@@ -243,11 +254,11 @@ export function createBoardToolHandlers(
     },
     goToMove(ply) {
       board.navigate(ply, null);
-      return positionInfo(board);
+      return withFacts(board);
     },
     showVariation(fromPly, moves) {
       board.showVariation(fromPly, moves, null);
-      return positionInfo(board);
+      return withFacts(board);
     },
     drawArrows(arrows) {
       board.setArrows(arrows);
@@ -257,7 +268,7 @@ export function createBoardToolHandlers(
       board.setArrows([]);
       return positionInfo(board);
     },
-    getCurrentPosition: () => positionInfo(board),
+    getCurrentPosition: () => withFacts(board),
     getGameContext: () => gameContextText(board, context),
   };
 }

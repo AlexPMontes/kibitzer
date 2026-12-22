@@ -76,6 +76,7 @@ describe("chess MCP tools", () => {
   it("go_to_move moves the board and reports the position", async () => {
     const result = JSON.parse((await call("go_to_move", { ply: 23 })).text);
     expect(result).toMatchObject({ ply: 23, move: "12.O-O-O", sideToMove: "black", lastPly: 33 });
+    expect(result.boardFacts.lastMove).toMatch(/^12\.O-O-O: king e1 to c1; castles/);
     expect(board.state.ply).toBe(23);
   });
 
@@ -87,6 +88,11 @@ describe("chess MCP tools", () => {
     expect(position.arrows).toEqual([{ from: "e2", to: "e4", color: "green" }]);
     await call("clear_arrows");
     expect(board.state.arrows).toEqual([]);
+  });
+
+  it("accepts numbers written as strings, as models sometimes send them", async () => {
+    expect(JSON.parse((await call("go_to_move", { ply: "23" })).text)).toMatchObject({ ply: 23 });
+    expect((await call("go_to_move", { ply: "x" })).isError).toBe(true);
   });
 
   it("moving the board clears the arrows", async () => {

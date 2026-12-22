@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ARROW_COLORS, ArrowColor, Square, type Arrow } from "../../shared/protocol.ts";
+import type { PositionFacts } from "../../shared/boardFacts.ts";
 import { MAX_VARIATION_PLIES } from "../../shared/variation.ts";
 
 /** Name of our MCP server as Claude sees it; tools are exposed as `mcp__chess__<tool>`. */
@@ -28,13 +29,16 @@ export interface PositionInput {
   readonly moves?: readonly string[] | undefined;
 }
 
+/** A position the board now shows, with its facts (describe_position's answer). */
+export type PositionReport = PositionInfo & { readonly boardFacts: PositionFacts };
+
 export interface ChessToolHandlers {
-  goToMove(ply: number): PositionInfo;
+  goToMove(ply: number): PositionReport;
   /** Throws (naming the move) if a move is not legal. */
-  showVariation(fromPly: number, moves: readonly string[]): PositionInfo;
+  showVariation(fromPly: number, moves: readonly string[]): PositionReport;
   drawArrows(arrows: readonly Arrow[]): PositionInfo;
   clearArrows(): PositionInfo;
-  getCurrentPosition(): PositionInfo;
+  getCurrentPosition(): PositionReport;
   /** Plain text: game metadata and the numbered list of moves. */
   getGameContext(): string;
   evaluatePosition(input: PositionInput & { readonly lines?: number | undefined }): Promise<unknown>;
@@ -42,6 +46,17 @@ export interface ChessToolHandlers {
   /** Attacks, defences, pins, material and what the last move did, computed from the position. */
   describePosition(input: PositionInput): unknown;
 }
+
+/**
+ * A whole number that also accepts its digits as a string: models sometimes send "26" for 26, and a
+ * schema error there made Sonnet give up on the tools instead of retrying.
+ */
+function wholeNumber(min: number, max = Number.MAX_SAFE_INTEGER) {
+  const digits = (value: unknown) => (typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value);
+  return z.preprocess(digits, z.number().int().min(min).max(max));
+}
+
+const plyNumber = () => wholeNumber(0);
 
 function jsonResult(value: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(value) }] };
@@ -73,7 +88,7 @@ export function createChessMcpServer(handlers: ChessToolHandlers): McpServer {
       description:
         "Get what the user's board shows right now: ply, the move that led there, the variation if one " +
         "is shown, FEN, side to move and the arrows drawn. The user can move the board at any time, so " +
-        "check before relying on it.",
+        "check before relying on it. Includes the position's boardFacts (as describe_position).",
     },
     () => jsonResult(handlers.getCurrentPosition()),
   );
@@ -84,8 +99,9 @@ export function createChessMcpServer(handlers: ChessToolHandlers): McpServer {
       description:
         "Show the position after the given ply of the game on the user's board. " +
         "Ply 0 is the starting position, ply 1 is White's first move, ply 2 is Black's first move. " +
-        "It leaves any variation being shown. Moving the board clears the arrows. Returns the position now shown.",
-      inputSchema: { ply: z.number().int().min(0).describe("Half-move index (0 = start).") },
+        "It leaves any variation being shown. Moving the board clears the arrows. Returns the position now " +
+        "shown and its boardFacts (as describe_position).",
+      inputSchema: { ply: plyNumber().describe("Half-move index (0 = start).") },
     },
     ({ ply }) => jsonResult(handlers.goToMove(ply)),
   );
@@ -101,9 +117,10 @@ export function createChessMcpServer(handlers: ChessToolHandlers): McpServer {
         "Its first move must differ from the game's move there: show game moves with go_to_move. " +
         "Pass the moves of a line evaluate_position gave you (move numbers are ignored). The board animates " +
         "the line and stops at its last move; arrows drawn next go on that position. The user can step " +
-        "through it and go back to the game. Illegal moves are rejected and nothing is shown.",
+        "through it and go back to the game. Illegal moves are rejected and nothing is shown. Returns the " +
+        "position shown and its boardFacts (as describe_position).",
       inputSchema: {
-        from_ply: z.number().int().min(0).describe("The line starts from the position after this ply."),
+        from_ply: plyNumber().describe("The line starts from the position after this ply."),
         moves: z
           .array(z.string().max(12))
           .min(1)
@@ -140,7 +157,7 @@ export function createChessMcpServer(handlers: ChessToolHandlers): McpServer {
   );
 
   const positionSchema = {
-    ply: z.number().int().min(0).optional().describe("A position of the game: the position after this ply."),
+    ply: plyNumber().optional().describe("A position of the game: the position after this ply."),
     fen: z.string().max(100).optional().describe("Any position, as FEN. Do not combine with ply."),
     moves: z
       .array(z.string().max(10))
@@ -158,10 +175,11 @@ export function createChessMcpServer(handlers: ChessToolHandlers): McpServer {
         'for example ply 17 with moves ["Qb4"] evaluates the alternative 9...Qb4 instead of the move played. ' +
         "Returns the best lines (up to `lines`) with evaluations from White's point of view in pawns " +
         '("+1.20" is good for White, "#3" means White mates in 3, "#-3" Black mates). ' +
+        "Also returns the position's boardFacts (as describe_position). " +
         "Always use it before recommending, praising or criticising a move that was not played.",
       inputSchema: {
         ...positionSchema,
-        lines: z.number().int().min(1).max(3).optional().describe("How many best lines (1 to 3). Default 1."),
+        lines: wholeNumber(1, 3).optional().describe("How many best lines (1 to 3). Default 1."),
       },
     },
     async (input) => jsonResult(await handlers.evaluatePosition(input)),
@@ -175,8 +193,9 @@ export function createChessMcpServer(handlers: ChessToolHandlers): McpServer {
         "evaluate_position; without them, the position the user is viewing): what the last move did " +
         "(what it attacks, check, fork, discovered attacks), each side's attacked pieces with their " +
         "attackers and defenders (hanging pieces), pins, and material. Instant. Call it before explaining " +
-        "why a move is good or bad: say that a piece attacks, defends, pins, forks or hangs only if this " +
-        "tool or a Stockfish line shows it.",
+        "why a move is good or bad: say that a piece attacks, defends, pins, forks or hangs only if these " +
+        "facts or a Stockfish line show it. go_to_move, show_variation, get_current_position and " +
+        "evaluate_position include the same facts as boardFacts, so call it for other positions.",
       inputSchema: positionSchema,
     },
     (input) => jsonResult(handlers.describePosition(input)),
@@ -193,10 +212,8 @@ export function createChessMcpServer(handlers: ChessToolHandlers): McpServer {
     (input) => jsonResult(handlers.isLegalMove(input)),
   );
 
-  server.registerTool(
-    "clear_arrows",
-    { description: "Remove all arrows from the user's board." },
-    () => jsonResult(handlers.clearArrows()),
+  server.registerTool("clear_arrows", { description: "Remove all arrows from the user's board." }, () =>
+    jsonResult(handlers.clearArrows()),
   );
 
   return server;

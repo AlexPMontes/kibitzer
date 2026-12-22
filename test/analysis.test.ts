@@ -109,7 +109,7 @@ describe("GameAnalysis", () => {
     for (const ply of [0, 9, 17, 30]) {
       const reused = await fromAnalysis.evaluatePosition({ ply });
       const fresh = await evaluatePosition(pool, fenAtPly(game, ply), { nodes: NODES });
-      expect(reused).toEqual({ position: expect.any(String), ...fresh });
+      expect(reused).toEqual({ position: expect.any(String), ...fresh, boardFacts: expect.any(Object) });
     }
   });
 

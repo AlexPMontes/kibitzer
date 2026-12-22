@@ -271,3 +271,14 @@ move (42...Rxd6).
   saying unlisted attacks do not exist, the rerun said the knight on a5 attacked nothing, named
   the pawn fork on a5 and c5, and the pin of Nf3 (13 s, Stockfish's 13...Nd4 line on the board).
   Sonnet sometimes passes numbers as strings ("25"), which the tool schema rejects; it retries.
+- Follow-up: Claude still described moves it had not looked up (it called 13...Na5 / 14.b4's
+  pieces "pinned" after reading only the position before), and the "unlisted attacks do not
+  exist" rule made it take back true claims ("14.b4 wins a piece"). Now `go_to_move`,
+  `show_variation`, `get_current_position` and `evaluate_position` return the position's
+  `boardFacts` too, and the prompt says a fork of two pieces wins one and not to retract a claim
+  no tool contradicts. One run also showed Sonnet passing plies as strings ("26") and giving up on
+  the tools after the schema errors, so whole-number inputs now accept digit strings.
+- Rerun of the author's three questions (false premise "Na5 attacked the d5 bishop", why 13...Na5
+  was a blunder, the mate): every factual claim checked against the analysis and the board was
+  right, including "Nd4, supported by e5 and Bc5" and "two minor pieces for rook and pawn" in
+  Stockfish's line after 14.b4. 12-16 s per answer.
