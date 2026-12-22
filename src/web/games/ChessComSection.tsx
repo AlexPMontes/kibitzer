@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { CHESSCOM_PAGE_SIZE, ChessComUsername, type ChessComGame } from "../../shared/protocol.ts";
 import { useAppStore } from "../store.ts";
 import { timeControlLabel, userView } from "./chessComView.ts";
+import { ReviewMark } from "./ReviewMark.tsx";
 import styles from "./GamesScreen.module.css";
 
 const OUTCOME = { win: "Won", loss: "Lost", draw: "Draw" } as const;
@@ -167,10 +168,18 @@ function ChessComRow({ game }: { readonly game: ChessComGame }) {
   const opening = useAppStore((state) => state.opening);
   const offline = useAppStore((state) => state.status !== "open");
   const openGame = useAppStore((state) => state.openChessComGame);
+  const showScreen = useAppStore((state) => state.showScreen);
+  const saved = useAppStore((state) => state.games.find((other) => other.chessComId === game.id));
+  const current = useAppStore((state) => saved !== undefined && state.gameId === saved.id);
   const { opponent, outcome } = userView(game);
   return (
     <li>
-      <button type="button" className={styles.game} disabled={offline || opening} onClick={() => openGame(game.id)}>
+      <button
+        type="button"
+        className={current ? `${styles.game} ${styles.current}` : styles.game}
+        disabled={offline || opening}
+        onClick={() => (current ? showScreen("analysis") : openGame(game.id))}
+      >
         <span className={styles.players}>
           <span
             className={`${styles.side} ${game.side === "white" ? styles.white : styles.black}`}
@@ -183,6 +192,7 @@ function ChessComRow({ game }: { readonly game: ChessComGame }) {
         <span className={styles.details}>
           {game.timeClass} · {timeControlLabel(game.timeControl)} · {dateFormat.format(game.endedAt)}
         </span>
+        <ReviewMark game={saved} />
       </button>
     </li>
   );

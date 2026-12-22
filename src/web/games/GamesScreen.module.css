@@ -77,8 +77,29 @@
   font-size: 0.9rem;
 }
 
+.formButtons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 1rem;
+}
+
+.pasteButton {
+  width: 100%;
+  padding: 0.7rem 1rem;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pasteButton:hover {
+  background: var(--surface-1);
+  color: var(--text);
+}
+
 .analyse {
-  align-self: flex-end;
   padding: 0.55rem 1.4rem;
   border: 0;
   border-radius: 4px;
@@ -171,9 +192,23 @@
 }
 
 .details {
-  grid-column: 1 / -1;
   color: var(--text-muted);
   font-size: 0.85rem;
+}
+
+.review {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.mistake {
+  color: #e69f00;
+}
+
+.blunder {
+  color: #e0655f;
 }
 
 .error + .chessCom {

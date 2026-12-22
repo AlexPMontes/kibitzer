@@ -2,6 +2,8 @@ import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { MAX_PGN_MESSAGE_LENGTH, type GameSummary } from "../../shared/protocol.ts";
 import { useAppStore } from "../store.ts";
 import { ChessComSection } from "./ChessComSection.tsx";
+import { ReviewMark } from "./ReviewMark.tsx";
+import { otherGames } from "./reviewView.ts";
 import styles from "./GamesScreen.module.css";
 
 const SAMPLE_ID = "sample";
@@ -13,7 +15,7 @@ function gameDetails(game: GameSummary): string {
     .join(" · ");
 }
 
-/** Where the user pastes a game to analyse, or picks one of the games they already opened. */
+/** Where the user picks a game: their chess.com games first, then any other they pasted. */
 export function GamesScreen() {
   const games = useAppStore((state) => state.games);
   const activeId = useAppStore((state) => state.gameId);
@@ -23,7 +25,14 @@ export function GamesScreen() {
   const importGame = useAppStore((state) => state.importGame);
   const openGame = useAppStore((state) => state.openGame);
   const showScreen = useAppStore((state) => state.showScreen);
+  const user = useAppStore((state) => state.chessComUser);
+  const listed = useAppStore((state) => state.chessCom);
+  const listFailed = useAppStore((state) => state.chessComNotice !== null);
   const [pgn, setPgn] = useState("");
+  const [pasteOpen, setPasteOpen] = useState(false);
+  // Without a username, pasting is the other way to start: it is there from the beginning.
+  const pasting = pasteOpen || user === null;
+  const others = otherGames(games, user, listed?.games ?? null, listFailed);
   const offline = status !== "open";
 
   const submit = (event?: FormEvent) => {
@@ -55,34 +64,48 @@ export function GamesScreen() {
 
       <ChessComSection />
 
-      <form className={styles.paste} onSubmit={submit}>
-        <label htmlFor="pgn" className={styles.label}>
-          Or paste a game
-        </label>
-        <textarea
-          id="pgn"
-          className={styles.textarea}
-          value={pgn}
-          onChange={(event) => setPgn(event.target.value)}
-          onKeyDown={onKeyDown}
-          maxLength={MAX_PGN_MESSAGE_LENGTH}
-          spellCheck={false}
-          placeholder={'[White "You"]\n[Black "Opponent"]\n\n1. e4 e5 2. Nf3 Nc6 …'}
-          rows={5}
-        />
-        <p className={styles.hint}>
-          On chess.com: Share → PGN. On lichess: Share & export → PGN. Your games stay on this computer.
-        </p>
-        <button type="submit" className={styles.analyse} disabled={pgn.trim() === "" || offline || opening}>
-          {opening ? "Opening…" : "Analyse"}
+      {pasting ? (
+        <form className={styles.paste} onSubmit={submit}>
+          <label htmlFor="pgn" className={styles.label}>
+            {user === null ? "Or paste a game" : "Paste a game"}
+          </label>
+          <textarea
+            id="pgn"
+            className={styles.textarea}
+            value={pgn}
+            onChange={(event) => setPgn(event.target.value)}
+            onKeyDown={onKeyDown}
+            maxLength={MAX_PGN_MESSAGE_LENGTH}
+            spellCheck={false}
+            placeholder={'[White "You"]\n[Black "Opponent"]\n\n1. e4 e5 2. Nf3 Nc6 …'}
+            rows={5}
+            autoFocus={pasteOpen}
+          />
+          <p className={styles.hint}>
+            On chess.com: Share → PGN. On lichess: Share & export → PGN. Your games stay on this computer.
+          </p>
+          <div className={styles.formButtons}>
+            {user !== null && (
+              <button type="button" className={styles.back} onClick={() => setPasteOpen(false)}>
+                Cancel
+              </button>
+            )}
+            <button type="submit" className={styles.analyse} disabled={pgn.trim() === "" || offline || opening}>
+              {opening ? "Opening…" : "Analyse"}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <button type="button" className={styles.pasteButton} onClick={() => setPasteOpen(true)}>
+          Paste a game (PGN)
         </button>
-      </form>
+      )}
 
-      {games.length > 0 && (
-        <section className={styles.recent} aria-label="Opened games">
-          <h2 className={styles.subtitle}>Opened games</h2>
+      {others.length > 0 && (
+        <section className={styles.recent} aria-label="Other games">
+          <h2 className={styles.subtitle}>Other games</h2>
           <ul className={styles.list}>
-            {games.map((game) => (
+            {others.map((game) => (
               <li key={game.id}>
                 <button
                   type="button"
@@ -96,6 +119,7 @@ export function GamesScreen() {
                   </span>
                   <span className={styles.result}>{game.result}</span>
                   <span className={styles.details}>{gameDetails(game)}</span>
+                  <ReviewMark game={game} />
                 </button>
               </li>
             ))}
