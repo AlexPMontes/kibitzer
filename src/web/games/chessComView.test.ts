@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChessComGame } from "../../shared/protocol.ts";
-import { timeControlLabel, userView } from "./chessComView.ts";
+import { endingText, timeControlLabel, userView } from "./chessComView.ts";
 
 describe("chess.com games in the list", () => {
   it("writes time controls the way players say them", () => {
@@ -18,8 +18,12 @@ describe("chess.com games in the list", () => {
       endedAt: 0,
       timeClass: "rapid",
       timeControl: "600",
+      ending: "timeout",
+      finalFen: null,
     };
     expect(userView(game)).toEqual({ opponent: game.white, outcome: "loss" });
+    expect(endingText(game)).toBe("on time");
+    expect(endingText({ ...game, ending: "new-rule" })).toBe("");
     expect(userView({ ...game, side: "white" }).outcome).toBe("win");
     expect(userView({ ...game, winner: null }).outcome).toBe("draw");
   });

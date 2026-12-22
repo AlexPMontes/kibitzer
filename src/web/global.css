@@ -1,15 +1,15 @@
 /* One dark, neutral theme: near-black page, hairlines instead of boxes, and a single accent. */
 :root {
-  --bg: #0b0b0d;
-  --surface: #151518;
-  --raised: #1d1d21;
+  --bg: #050505;
+  --surface: #101010;
+  --raised: #1a1a1a;
   --hover: rgb(255 255 255 / 5%);
   --selected: rgb(255 255 255 / 10%);
-  --border: rgb(255 255 255 / 9%);
+  --border: rgb(255 255 255 / 8%);
   --border-strong: rgb(255 255 255 / 16%);
-  --text: #f4f4f5;
-  --text-muted: #a1a1aa;
-  --text-faint: #7c7c86;
+  --text: #f5f5f5;
+  --text-muted: #a3a3a3;
+  --text-faint: #7d7d7d;
   --accent: #4d6bf0;
   --accent-hover: #5f7bf5;
   --accent-text: #fff;
@@ -17,8 +17,8 @@
   --good: #4ade80;
   --bad: #f87171;
   --warn: #fbbf24;
-  --radius: 8px;
-  --radius-large: 16px;
+  --radius: 6px;
+  --radius-large: 10px;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   color-scheme: dark;

@@ -5,7 +5,7 @@ import { TestClient } from "./wsClient.ts";
 
 const API = "https://api.chess.com/pub/player/alice";
 const MOVES = "1. e4 {[%clk 0:10:00]} 1... e5 {[%clk 0:09:58]} 2. Nf3 {[%clk 0:09:55]} 2... Nc6 {[%clk 0:09:50]} 0-1";
-const HEADERS = `[White "Bob"]\n[Black "Alice"]\n[Date "2026.12.01"]\n[Result "0-1"]`;
+const HEADERS = `[White "Bob"]\n[Black "Alice"]\n[Date "2026.12.01"]\n[Result "0-1"]\n[CurrentPosition "8/8/8/8/8/8/8/K1k5 w - - 0 3"]`;
 
 const answers: Record<string, unknown> = {
   [`${API}/games/archives`]: { archives: [`${API}/games/2026/12`] },
@@ -55,7 +55,16 @@ describe("chess.com games over WebSocket", () => {
     client.send({ type: "chesscom.list", username: "alice", count: 50 });
     expect((await client.nextOf("settings.state")).settings.chessComUser).toBe("alice");
     expect(await client.nextOf("chesscom.games")).toMatchObject({
-      games: [{ id: "game-1", side: "black", winner: "black", white: { name: "Bob", rating: 1210 } }],
+      games: [
+        {
+          id: "game-1",
+          side: "black",
+          winner: "black",
+          white: { name: "Bob", rating: 1210 },
+          ending: "resigned",
+          finalFen: "8/8/8/8/8/8/8/K1k5 w - - 0 3",
+        },
+      ],
       hasMore: false,
       stale: null,
     });

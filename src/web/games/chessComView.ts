@@ -15,6 +15,24 @@ export function timeControlLabel(timeControl: string): string {
   return increment ? `${seconds / 60}+${increment}` : `${seconds / 60} min`;
 }
 
+const ENDINGS: Record<string, string> = {
+  checkmated: "by checkmate",
+  resigned: "by resignation",
+  timeout: "on time",
+  abandoned: "by abandonment",
+  agreed: "by agreement",
+  repetition: "by repetition",
+  stalemate: "by stalemate",
+  insufficient: "neither side could mate",
+  "50move": "by the 50-move rule",
+  timevsinsufficient: "on time, without enough pieces to mate",
+};
+
+/** How the game ended; empty for endings chess.com adds that we do not know. */
+export function endingText(game: ChessComGame): string {
+  return ENDINGS[game.ending] ?? "";
+}
+
 /** The game as the user lived it: who they played and how it went. */
 export function userView(game: ChessComGame) {
   const opponent = game.side === "white" ? game.black : game.white;

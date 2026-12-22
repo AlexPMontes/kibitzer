@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { CHESSCOM_PAGE_SIZE, ChessComUsername, type ChessComGame } from "../../shared/protocol.ts";
 import { useAppStore } from "../store.ts";
 import { timeControlLabel, userView } from "./chessComView.ts";
+import { LastGame, Welcome } from "./Hero.tsx";
 import { ReviewMark } from "./ReviewMark.tsx";
 import styles from "./GamesScreen.module.css";
 
@@ -37,10 +38,12 @@ export function ChessComSection() {
   };
 
   const asking = user === null || changing;
+  const [last, ...earlier] = listed?.games ?? [];
   const count = Math.max(CHESSCOM_PAGE_SIZE, listed?.games.length ?? 0);
 
   return (
     <section className={styles.chessCom} aria-label="Your chess.com games">
+      {user === null ? <Welcome /> : last && <LastGame games={[last, ...earlier]} />}
       {asking ? (
         <UsernameForm
           initial={user ?? ""}
@@ -85,11 +88,11 @@ export function ChessComSection() {
       )}
       {!asking && listed && (
         <>
-          {listed.games.length === 0 ? (
+          {last === undefined ? (
             <p className={styles.hint}>No games to show yet.</p>
           ) : (
             <ul className={styles.list}>
-              {listed.games.map((game) => (
+              {earlier.map((game) => (
                 <ChessComRow key={game.id} game={game} />
               ))}
             </ul>
@@ -188,7 +191,7 @@ function ChessComRow({ game }: { readonly game: ChessComGame }) {
           />
           {opponent.name} {opponent.rating !== null && <span className={styles.vs}>({opponent.rating})</span>}
         </span>
-        <span className={`${styles.result} ${styles[outcome]}`}>{OUTCOME[outcome]}</span>
+        <span className={`${styles.outcome} ${styles[outcome]}`}>{OUTCOME[outcome]}</span>
         <span className={styles.details}>
           {game.timeClass} · {timeControlLabel(game.timeControl)} · {dateFormat.format(game.endedAt)}
         </span>

@@ -115,6 +115,10 @@ export const ChessComGame = z.object({
   timeClass: z.string(),
   /** As chess.com writes it: "600", "180+2", "1/86400". */
   timeControl: z.string(),
+  /** How it ended, in chess.com's words: "checkmated", "resigned", "timeout", "repetition"... */
+  ending: z.string(),
+  /** The position the game was left in, if chess.com says. */
+  finalFen: z.string().nullable(),
 });
 export type ChessComGame = z.infer<typeof ChessComGame>;
 

@@ -132,3 +132,8 @@ letters. Four real summaries (two games, Sonnet, 11-12 s each) had neither mista
 Looked at in a browser with invented games: a suggested question answered by real Claude (in
 English), a recommended move opened from the answer, promotion, and the games screen without a
 username.
+
+After the author's review: the games screen opens with the last game as it was left on the board,
+how it ended and the recent form (newcomers see what a kibitzer is); won and lost are said in
+colour; and buttons are compact with 6px corners, as in T3 Code, with no pills. Checked in headless
+Chrome with an invented chess.com list.

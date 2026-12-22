@@ -112,6 +112,8 @@ function listedGame(game: ApiGame, username: string): ChessComGame {
     endedAt: game.end_time * 1000,
     timeClass: game.time_class,
     timeControl: game.time_control,
+    ending: game.white.result === "win" ? game.black.result : game.white.result,
+    finalFen: /^\[CurrentPosition "([^"]+)"\]/m.exec(game.pgn ?? "")?.[1] ?? null,
   };
 }
 
@@ -349,9 +351,19 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         library.setUsername(username);
         recogniseSide();
       }
-      send(socket, { type: "chesscom.games", username, games: games.map((game) => listedGame(game, username)), ...rest });
+      send(socket, {
+        type: "chesscom.games",
+        username,
+        games: games.map((game) => listedGame(game, username)),
+        ...rest,
+      });
       const saved = await library.recogniseChessCom(
-        games.map(({ uuid, white, black, pgn }) => ({ id: uuid, white: white.username, black: black.username, pgn: pgn! })),
+        games.map(({ uuid, white, black, pgn }) => ({
+          id: uuid,
+          white: white.username,
+          black: black.username,
+          pgn: pgn!,
+        })),
       );
       if (saved) broadcastGames();
       send(socket, { type: "chesscom.avatar", username, avatar: await chessCom.avatar(username) });
