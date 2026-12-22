@@ -74,7 +74,7 @@ npm run typecheck
 
 `npm run e2e:package` packs Kibitzer, installs it in an empty folder and tries it as a new user
 would. The server (`src/server`) runs Stockfish and Claude Code and gives Claude the board through
-MCP; the web app is in `src/web`. Plans and results of each phase are in [docs](docs).
+MCP; the web app is in `src/web`. The landing page is in `site` (`npm run dev:site`). Plans and results of each phase are in [docs](docs).
 
 ## License
 

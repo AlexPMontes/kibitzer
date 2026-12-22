@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en" class="plain">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0b0c0e" />
+    <title>Kibitzer: ask where you lost the game</title>
+    <meta
+      name="description"
+      content="An open source chess coach. Stockfish analyses your chess.com games and your own Claude explains them on the board."
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <script>
+      // "plain" is the page as text, for browsers without JavaScript or 3D: main.ts puts it back if needed.
+      document.documentElement.classList.remove("plain");
+    </script>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <a class="brand" href="#top"><img src="./favicon.svg" alt="" width="26" height="26" />Kibitzer</a>
+      <a class="source" href="https://github.com/AlexPMontes/kibitzer">GitHub</a>
+    </header>
+
+    <main id="top">
+      <section class="story" aria-label="A game, as Kibitzer sees it">
+        <div class="stage">
+          <h1 class="title" data-from="-1" data-to="0.75">Kibitzer</h1>
+          <h2 class="title closing" data-from="11">Now, your game.</h2>
+          <canvas aria-hidden="true"></canvas>
+          <span class="badge" aria-hidden="true">?</span>
+
+          <div class="intro" data-from="-1" data-to="0.55">
+            <p>Ask where you lost the game. Claude knows all of it, and shows you on the board.</p>
+            <p class="meaning"><i>kibitzer</i>, from Yiddish: someone who watches the game over your shoulder, and has opinions.</p>
+            <span class="cue" aria-hidden="true">Scroll to start the game</span>
+          </div>
+
+          <div class="beat" data-from="1.15" data-to="3.5">
+            <h2>Paris, 1858</h2>
+            <p>Paul Morphy has White. A duke and a count share the black pieces, in a box at the opera.</p>
+          </div>
+
+          <div class="beat" data-from="4.2" data-to="5.15">
+            <h2>Someone was watching.</h2>
+            <p>The black pawn goes to b5 to chase the bishop away. It looks natural. It is a mistake.</p>
+          </div>
+
+          <div class="beat chat" data-from="5.4" data-to="8.3">
+            <p class="asked"><span data-type-from="5.45" data-type-to="5.75">Why was b5 a mistake?</span></p>
+            <p class="did" data-from="5.85">Asked Stockfish about 9...b5 · Drew an arrow · Showed a line</p>
+            <p data-from="5.95">
+              <b>9...b5</b> attacks the bishop, but White doesn't have to move it. <b>10.Nxb5</b> gives a knight for two
+              pawns, and after <b>10...cxb5 11.Bxb5+</b> your king is stuck in the centre.
+            </p>
+            <p data-from="6.35">
+              <b>9...Na6</b> was the move. It gets a piece out first. White is still better, but at
+              <span data-eval="instead"></span> instead of <span data-eval="mistake"></span>.
+            </p>
+          </div>
+
+          <div class="beat" data-from="8.6" data-to="10.45">
+            <h2>They never got to ask.</h2>
+            <p>White gives up a knight, a rook and the queen, and mates with what is left.</p>
+          </div>
+
+          <div class="finale" data-from="11.1">
+            <p>Free, open source, and it runs on your computer with the Claude you already pay for.</p>
+            <a class="action" href="https://github.com/AlexPMontes/kibitzer#install">Install Kibitzer</a>
+          </div>
+
+          <div class="board-state" aria-hidden="true">
+            <ol class="moves"></ol>
+            <div class="eval"><span class="share"></span></div>
+            <output></output>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

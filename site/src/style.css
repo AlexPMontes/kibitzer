@@ -1,0 +1,391 @@
+@import "@fontsource/alfa-slab-one/latin-400.css";
+
+:root {
+  --page: #0b0c0e;
+  --text: #f4f1ea;
+  --muted: #a5a39d;
+  --coat: #d9ac66;
+  --edge: clamp(1.1rem, 3.2vw, 3rem);
+  --poster: "Alfa Slab One", Rockwell, "Roboto Slab", serif;
+
+  color-scheme: dark;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--page);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--coat);
+  outline-offset: 4px;
+}
+
+.bar {
+  position: fixed;
+  z-index: 5;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem var(--edge);
+}
+
+.brand,
+.source {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.source:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+/* The story: a tall section, and a screen that stays while it goes by. */
+.story {
+  height: calc(var(--length) * var(--screen, 75vh) + 100vh);
+}
+
+.stage {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+}
+
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Behind the canvas, so the pieces and the watcher stand in front of the letters. */
+.title {
+  position: absolute;
+  inset: 9vh 0 auto;
+  margin: 0;
+  font: 400 min(21.5vw, 50vh) / 1 var(--poster);
+  letter-spacing: -0.015em;
+  text-align: center;
+  white-space: nowrap;
+}
+
+[data-from] {
+  opacity: 0;
+}
+
+/* Either side of the watcher, above the corners of the board. */
+.intro p {
+  position: absolute;
+  top: 56%;
+  left: var(--edge);
+  width: min(25vw, 20rem);
+  font-size: clamp(1rem, 1.5vw, 1.35rem);
+  line-height: 1.4;
+  translate: 0 -50%;
+  text-wrap: balance;
+}
+
+.intro .meaning {
+  right: var(--edge);
+  left: auto;
+  color: var(--muted);
+}
+
+.cue {
+  position: absolute;
+  right: 0;
+  bottom: 1.6rem;
+  left: 0;
+  font-size: 0.92rem;
+  text-align: center;
+  color: var(--muted);
+}
+
+.beat {
+  position: absolute;
+  top: 50%;
+  left: var(--edge);
+  width: min(33vw, 27rem);
+  translate: 0 -50%;
+}
+
+.beat h2 {
+  margin: 0 0 1.1rem;
+  font: 400 clamp(2.2rem, 4.4vw, 4.4rem) / 1.02 var(--poster);
+  text-wrap: balance;
+}
+
+.beat > p {
+  max-width: 25rem;
+  font-size: 1.12rem;
+  color: #d5d1c7;
+  text-wrap: pretty;
+}
+
+.chat > p {
+  margin-bottom: 0.9rem;
+  font-size: 1.05rem;
+  color: var(--text);
+}
+
+.chat > .asked {
+  width: fit-content;
+  margin-left: auto;
+  padding: 0.55rem 0.95rem;
+  border-radius: 14px;
+  background: #22252b;
+}
+
+.asked span::after {
+  content: attr(data-rest);
+  visibility: hidden;
+}
+
+.chat > .did {
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.chat b {
+  font-weight: 650;
+  color: #a3b4ff;
+}
+
+.closing {
+  font-size: min(10.6vw, 34vh);
+}
+
+.finale {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 7rem var(--edge) 2.4rem;
+  background: linear-gradient(transparent, rgb(11 12 14 / 88%) 45%);
+  text-align: center;
+}
+
+.finale > p {
+  max-width: 30rem;
+  margin: 0 auto 1.3rem;
+  font-size: 1.12rem;
+  text-wrap: balance;
+}
+
+.action {
+  display: inline-block;
+  padding: 0.7rem 1.2rem;
+  border-radius: 6px;
+  background: var(--coat);
+  font-weight: 650;
+  color: #16120a;
+  text-decoration: none;
+}
+
+.action:hover {
+  background: #e6bf80;
+}
+
+.badge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  width: 2.1rem;
+  height: 2.1rem;
+  place-items: center;
+  border: 2px solid var(--text);
+  border-radius: 50%;
+  background: #d9822b;
+  font-weight: 800;
+  opacity: 0;
+}
+
+/* The last moves and the app's evaluation bar: how much of it is light is White's share. */
+.board-state {
+  position: absolute;
+  bottom: 2rem;
+  left: var(--edge);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.6rem 0.9rem;
+  align-items: center;
+  width: min(33vw, 25rem);
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-state output {
+  font-weight: 650;
+}
+
+.moves {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  color: #8b8982;
+  list-style: none;
+  white-space: nowrap;
+}
+
+.moves .now {
+  font-weight: 650;
+  color: var(--text);
+}
+
+.moves .idea {
+  color: #4ade80;
+}
+
+.eval {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: #2f4660;
+  overflow: hidden;
+}
+
+.share {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #e6d9bf;
+  transition: width 0.35s ease-out;
+}
+
+@media (max-aspect-ratio: 9 / 10) {
+  .title {
+    inset: 11vh 0 auto;
+  }
+
+  .closing {
+    font-size: 17vw;
+    white-space: normal;
+  }
+
+  .intro {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 6rem var(--edge) 1.6rem;
+    background: linear-gradient(transparent, rgb(11 12 14 / 90%) 40%);
+  }
+
+  .intro p {
+    position: static;
+    width: auto;
+    margin-top: 0.7rem;
+    font-size: 1.05rem;
+    translate: none;
+  }
+
+  .intro .meaning {
+    font-size: 0.92rem;
+  }
+
+  .cue {
+    display: none;
+  }
+
+  .beat {
+    top: 4.6rem;
+    right: var(--edge);
+    width: auto;
+    translate: none;
+  }
+
+  .beat h2 {
+    margin-bottom: 0.7rem;
+  }
+
+  .beat > p {
+    font-size: 1rem;
+  }
+
+  .chat > p {
+    margin-bottom: 0.55rem;
+    font-size: 0.93rem;
+  }
+
+  .board-state {
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    padding: 3.5rem var(--edge) 1.4rem;
+    background: linear-gradient(transparent, rgb(11 12 14 / 90%) 50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .share {
+    transition: none;
+  }
+}
+
+/* The page as text: no JavaScript, or no 3D. */
+.plain .story {
+  height: auto;
+}
+
+.plain .stage {
+  position: static;
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  padding: 6rem var(--edge) 4rem;
+}
+
+.plain .stage :is(canvas, .badge, .board-state, .cue, .chat) {
+  display: none;
+}
+
+.plain [data-from] {
+  opacity: 1;
+}
+
+.plain .stage :is(.title, .intro, .intro p, .beat, .finale) {
+  position: static;
+  width: auto;
+  margin-bottom: 1.5rem;
+  padding: 0;
+  background: none;
+  text-align: left;
+  translate: none;
+}
+
+.plain .title {
+  font-size: min(16vw, 9rem);
+  white-space: normal;
+}
+
+.plain :is(.closing, .finale) {
+  order: 1;
+}
+
+.plain .closing {
+  font-size: min(10vw, 4.4rem);
+}
+
+.plain .finale > p {
+  margin: 0 0 1.3rem;
+}
