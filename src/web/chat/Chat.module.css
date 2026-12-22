@@ -58,6 +58,28 @@
   font-style: italic;
 }
 
+.summarize {
+  margin-top: 0.75rem;
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.summarize:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.summarizeNote {
+  margin-top: 0.4rem;
+  font-size: 0.85em;
+}
+
 .userMessage {
   align-self: flex-end;
   max-width: 85%;

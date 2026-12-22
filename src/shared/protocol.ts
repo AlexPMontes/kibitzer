@@ -153,6 +153,8 @@ export const ClientMessage = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("chat.send"), text: z.string().trim().min(1).max(MAX_CHAT_MESSAGE_LENGTH) }),
   z.object({ type: z.literal("chat.cancel") }),
+  /** Ask Claude for a summary of the game, in the browser's language (once the analysis is done). */
+  z.object({ type: z.literal("chat.summarize"), language: z.string().max(35) }),
   /** Start a new conversation with Claude for this game. */
   z.object({ type: z.literal("chat.new") }),
   z.object({ type: z.literal("settings.setModel"), model: ChatModel }),

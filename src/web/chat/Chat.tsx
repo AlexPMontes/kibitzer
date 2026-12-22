@@ -193,6 +193,11 @@ export function Chat({ game }: { game: Game }) {
   const selectedModel = useAppStore((state) => state.model);
   const setModel = useAppStore((state) => state.setModel);
   const newChat = useAppStore((state) => state.newChat);
+  const summarize = useAppStore((state) => state.summarize);
+  const analysed = {
+    done: useAppStore((state) => state.analysis?.positions.filter((position) => position !== null).length ?? 0),
+    total: useAppStore((state) => state.analysis?.positions.length ?? 0),
+  };
   const components = useMemo(() => markdownComponents(ply, navigate), [ply, navigate]);
   const [draft, setDraft] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
@@ -266,6 +271,20 @@ export function Chat({ game }: { game: Game }) {
           <div className={styles.empty}>
             <p>Ask about the game. Claude can move the board for you.</p>
             <p className={styles.example}>“Take me to White's 12th move and explain it.”</p>
+            <button
+              type="button"
+              className={styles.summarize}
+              onClick={summarize}
+              disabled={busy || status !== "open" || analysed.done < analysed.total}
+              title="Claude sums up the game: how it was decided and its 3 or 4 decisive moments"
+            >
+              Summarize this game
+            </button>
+            {analysed.done < analysed.total && (
+              <p className={styles.summarizeNote}>
+                Available when Stockfish finishes ({analysed.done}/{analysed.total})
+              </p>
+            )}
           </div>
         ) : (
           chat.messages.map((message) => <Message key={message.id} game={game} message={message} components={components} />)

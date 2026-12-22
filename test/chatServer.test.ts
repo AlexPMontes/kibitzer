@@ -172,6 +172,29 @@ describe("chat over WebSocket", () => {
 
 });
 
+describe("game summary", () => {
+  it("is refused until the analysis is done, then sent as a turn with the candidate moments", async () => {
+    const client = new TestClient(url);
+    await client.next();
+    client.send({ type: "chat.summarize", language: "es-ES" });
+    expect(await client.nextOf("chat.rejected")).toMatchObject({ reason: expect.stringMatching(/once Stockfish/) });
+
+    await server.close();
+    server = await startServer({ host: "127.0.0.1", port: 0, runClaudeTurn, engineNodes: 5_000 });
+    url = `ws://127.0.0.1:${server.port}/ws`;
+    await server.analysis.finished();
+    const tab = new TestClient(url);
+    await tab.next();
+    tab.send({ type: "chat.summarize", language: "es-ES" });
+    expect(await tab.nextOf("chat.user")).toMatchObject({ text: "Summarize this game" });
+    await collectUntil(tab, (m) => m.type === "chat.turnEnded");
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toMatch(/^\[Board: the user is viewing/);
+    expect(prompts[0]).toContain('their browser is set to "es-ES"');
+    expect(prompts[0]).toMatch(/- ply \d+: \d+\.+\S+/);
+  });
+});
+
 const argAfter = (args: readonly string[], flag: string) => args[args.indexOf(flag) + 1];
 
 async function restart(): Promise<void> {

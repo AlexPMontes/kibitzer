@@ -71,6 +71,8 @@ interface AppState {
   tickPlayback(): void;
   sendChat(text: string): boolean;
   cancelChat(): void;
+  /** Asks Claude for a summary of the game (once the analysis is done), in the browser's language. */
+  summarize(): void;
   newChat(): void;
   setModel(model: ChatModel): void;
   importGame(pgn: string): void;
@@ -137,6 +139,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
     set({ chatNotice: null });
     sendMessage({ type: "chat.send", text: trimmed });
     return true;
+  },
+  summarize() {
+    if (get().status !== "open") return;
+    set({ chatNotice: null });
+    sendMessage({ type: "chat.summarize", language: navigator.language.slice(0, 35) || "en" });
   },
   cancelChat() {
     sendMessage({ type: "chat.cancel" });

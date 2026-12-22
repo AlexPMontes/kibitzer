@@ -68,14 +68,17 @@ export class ChatRoom {
     return this.#state;
   }
 
-  /** Starts a turn. Returns a reason if the message cannot be sent now. */
-  send(text: string): string | null {
+  /**
+   * Starts a turn. `text` is what the user wrote (shown in the chat); `instruction`, if given, is
+   * sent to Claude in its place (a button's request). Returns a reason if it cannot be sent now.
+   */
+  send(text: string, instruction?: string): string | null {
     const { chat, board, model } = this.#options;
     const gameId = board.gameId;
     if (this.#closed) return CLOSED_REASON;
     if (chat.isBusy(gameId) || this.#resetting) return BUSY_REASON;
 
-    const prompt = `${boardContext(board)}\n${MOVE_MARKER_REMINDER}\n\n${text}`;
+    const prompt = `${boardContext(board)}\n${MOVE_MARKER_REMINDER}\n\n${instruction ?? text}`;
     const turnId = randomUUID();
     this.#emit({ type: "chat.user", id: randomUUID(), text });
     this.#emit({ type: "chat.turnStarted", id: turnId, startedAt: Date.now() });

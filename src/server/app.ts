@@ -16,6 +16,7 @@ import { BoardStore } from "./boardStore.ts";
 import { createBoardToolHandlers } from "./boardTools.ts";
 import { GameAnalysis } from "./analysis/gameAnalysis.ts";
 import { ViewEvaluator } from "./analysis/viewEvaluator.ts";
+import { SUMMARY_REQUEST_TEXT, summaryInstruction } from "./claude/summary.ts";
 import { EVALUATE_NODES } from "./engine/evaluate.ts";
 import { DEFAULT_HASH_MB, DEFAULT_POOL_SIZE, EnginePool } from "./engine/pool.ts";
 import { ChatLog } from "./chatLog.ts";
@@ -286,6 +287,17 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
           break;
         case "chat.send": {
           const rejection = active.room.send(message.text);
+          if (rejection) send(socket, { type: "chat.rejected", reason: rejection });
+          break;
+        }
+        case "chat.summarize": {
+          const { analysis, board } = active;
+          const rejection = !analysis.done
+            ? "The summary is available once Stockfish has analysed the whole game."
+            : active.room.send(
+                SUMMARY_REQUEST_TEXT,
+                summaryInstruction(board.game, analysis.state.positions, active.side, message.language),
+              );
           if (rejection) send(socket, { type: "chat.rejected", reason: rejection });
           break;
         }

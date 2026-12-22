@@ -309,3 +309,20 @@ move (42...Rxd6).
   variation cache, or a one-line search that is then kept for the bar); the other lines come from
   the multi-line search. While a position is being evaluated the bar keeps its height (without
   the number) instead of jumping to the middle.
+
+## Step 10: game summary on demand (2026-12-22)
+
+- "Summarize this game" button in the empty chat, enabled once Stockfish has analysed every
+  position ("Available when Stockfish finishes (23/61)" until then); opening a game never spends
+  a message. It sends `chat.summarize` with the browser's language; the user sees "Summarize this
+  game", and Claude gets an instruction instead: result and how it was decided, the 3 or 4
+  decisive moments as clickable moves with what was better, one or two lessons, no variation for
+  every moment.
+- The server picks the candidate moments from the analysis: the six moves that cost their player
+  the most winning chances (at least 10 points), each with whose move it was, the chances before
+  and after, its mark and the engine's move instead. Claude picks from them, so it does not have
+  to search 60 moves for the turning points.
+- Real Sonnet run on the author's white game (browser in English, so the summary came in
+  English): 8 tool calls, four moments (15.Rad1 and the trapped bishop, 29...Bg5 and 30.Qxf8+,
+  32.Rf3 instead of Rfb8, the queen left on b5), two lessons; every number and claim checked
+  against the analysis was right.
