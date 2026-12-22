@@ -82,9 +82,12 @@ describe("GameAnalysis", () => {
   });
 
   it("stops when asked, keeps what it did, and resumes from there", async () => {
-    const analysis = await GameAnalysis.load(options({ nodes: 200_000 }));
+    let count = 0;
+    const someDone = Promise.withResolvers<void>();
+    const onPosition = () => void (++count === 2 && someDone.resolve());
+    const analysis = await GameAnalysis.load(options({ nodes: 200_000, onPosition }));
     analysis.start();
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await someDone.promise;
     await analysis.stop();
     const partial = analysis.state.positions.filter((p) => p !== null).length;
     expect(partial).toBeGreaterThan(1);

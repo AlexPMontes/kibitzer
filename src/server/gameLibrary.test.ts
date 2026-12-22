@@ -52,7 +52,8 @@ describe("GameLibrary", () => {
       review: null,
     });
     expect(await readFile(join(dir, `${id}.pgn`), "utf8")).toBe(`${GAME}\n`);
-    expect((await stat(join(dir, `${id}.pgn`))).mode & 0o777).toBe(0o600);
+    // Windows has no such permissions: there the user's own folder is what keeps it private.
+    if (process.platform !== "win32") expect((await stat(join(dir, `${id}.pgn`))).mode & 0o777).toBe(0o600);
   });
 
   it("recognises a saved game written differently, and only that one", async () => {
