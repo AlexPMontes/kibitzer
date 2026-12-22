@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { winPercent, type Evaluation } from "../../shared/classify.ts";
 import type { Color } from "../../shared/game.ts";
 import { evalBarLabel, evalText } from "./evalView.ts";
@@ -12,12 +13,17 @@ export interface EvalBarProps {
 
 /** Vertical bar next to the board: White's share is White's winning chances. */
 export function EvalBar({ evaluation, orientation }: EvalBarProps) {
-  const white = evaluation ? winPercent(evaluation) : 50;
+  // While a position is being evaluated the bar stays where it was (without its number), so it
+  // does not jump to the middle and back for the second Stockfish takes.
+  const lastRef = useRef<Evaluation | null>(null);
+  if (evaluation) lastRef.current = evaluation;
+  const held = lastRef.current;
+  const white = held ? winPercent(held) : 50;
   const label = evaluation ? evalBarLabel(evaluation) : null;
   const flipped = orientation === "black";
   return (
     <div
-      className={`${styles.bar} ${flipped ? styles.flipped : ""} ${evaluation ? "" : styles.pending}`}
+      className={`${styles.bar} ${flipped ? styles.flipped : ""} ${held ? "" : styles.pending}`}
       role="img"
       aria-label={evaluation ? `Evaluation ${evalText(evaluation)}` : "Evaluation pending"}
       title={evaluation ? evalText(evaluation) : "Stockfish has not analysed this position yet"}
