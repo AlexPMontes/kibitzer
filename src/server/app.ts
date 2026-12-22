@@ -12,10 +12,11 @@ import {
   type Orientation,
   type ServerMessage,
 } from "../shared/protocol.ts";
+import { reviewGame } from "../shared/annotate.ts";
 import type { Color } from "../shared/game.ts";
 import { BoardStore } from "./boardStore.ts";
 import { createBoardToolHandlers } from "./boardTools.ts";
-import { GameAnalysis } from "./analysis/gameAnalysis.ts";
+import { GameAnalysis, loadPositions } from "./analysis/gameAnalysis.ts";
 import { ChessComClient, ChessComError, type ApiGame } from "./chesscom/client.ts";
 import { ViewEvaluator } from "./analysis/viewEvaluator.ts";
 import { SUMMARY_REQUEST_TEXT, summaryInstruction } from "./claude/summary.ts";
@@ -104,6 +105,22 @@ function listedGame(game: ApiGame, username: string): ChessComGame {
   };
 }
 
+const analysisFile = (id: string) => join(kibitzerHome(), "analysis", `${id}.json`);
+
+/** Games saved before the list showed their analysis: looks at what was analysed, once. */
+async function reviewSavedGames(library: GameLibrary, nodes: number): Promise<void> {
+  for (const { id, review } of library.list()) {
+    if (review !== null) continue;
+    try {
+      const game = await library.read(id);
+      const positions = await loadPositions({ game, nodes, file: analysisFile(id) });
+      await library.setReview(id, reviewGame(game, positions));
+    } catch (error) {
+      console.warn(`could not look up the analysis of game ${id}`, error);
+    }
+  }
+}
+
 /** The game opened last, or the sample if that game's file is gone or unreadable. */
 async function openLastGame(library: GameLibrary): Promise<LoadedGame> {
   try {
@@ -129,6 +146,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const listedPgns = new Map<string, string>();
 
   const engineNodes = options.engineNodes ?? EVALUATE_NODES;
+  await reviewSavedGames(library, engineNodes);
   // Engines start on first use (the analysis of the open game, or Claude's first question).
   const engines = new EnginePool({ size: DEFAULT_POOL_SIZE, hashMb: DEFAULT_HASH_MB });
 
@@ -197,8 +215,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       game: loaded.game,
       pool: engines,
       nodes: engineNodes,
-      file: join(kibitzerHome(), "analysis", `${loaded.id}.json`),
-      onPosition: (ply, position) => broadcast({ type: "analysis.position", gameId: loaded.id, ply, position }),
+      file: analysisFile(loaded.id),
+      onPosition: (ply, position) => {
+        broadcast({ type: "analysis.position", gameId: loaded.id, ply, position });
+        if (analysis.done) void saveReview(loaded.id, analysis).then(broadcastGames);
+      },
       onFailed: (reason) => broadcast({ type: "analysis.failed", gameId: loaded.id, reason }),
     });
     // Variations (Claude's or the user's own moves) are evaluated as the board shows them.
@@ -234,6 +255,16 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     evaluations: active.evaluator.entries(),
   });
 
+  const broadcastGames = () => broadcast({ type: "games.list", games: library.list() });
+
+  async function saveReview(id: string, analysis: GameAnalysis): Promise<void> {
+    try {
+      await library.setReview(id, reviewGame(analysis.game, analysis.state.positions));
+    } catch (error) {
+      console.error("could not save how the analysis is going", error);
+    }
+  }
+
   const startAnalysis = () => {
     if (options.analyseGames ?? true) active.analysis.start();
   };
@@ -255,12 +286,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         // The previous game's last chat events reach the tabs before the switch.
         await previous.room.close();
         await previous.analysis.stop();
+        await saveReview(previous.id, previous.analysis);
         previous.evaluator.stop();
         previous.unsubscribe();
         await previous.log.flush();
         active = await activate(loaded);
         broadcast({ type: "game.opened", ...openGameMessage() });
-        broadcast({ type: "games.list", games: library.list() });
+        broadcastGames();
         // Started after the tabs know the game, so its positions never arrive before it.
         startAnalysis();
       } catch (error) {
@@ -281,6 +313,10 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         recogniseSide();
       }
       send(socket, { type: "chesscom.games", username, games: games.map((game) => listedGame(game, username)), ...rest });
+      const saved = await library.recogniseChessCom(
+        games.map(({ uuid, white, black, pgn }) => ({ id: uuid, white: white.username, black: black.username, pgn: pgn! })),
+      );
+      if (saved) broadcastGames();
       send(socket, { type: "chesscom.avatar", username, avatar: await chessCom.avatar(username) });
     } catch (error) {
       if (!(error instanceof ChessComError)) console.error("could not list the chess.com games", error);
@@ -388,9 +424,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
           break;
         case "chesscom.open":
           openGame(socket, async () => {
+            const saved = library.findChessCom(message.id);
+            if (saved !== null) return saved;
             const pgn = listedPgns.get(message.id);
             if (pgn === undefined) throw new PgnImportError("Refresh your chess.com games and open it again.");
-            return library.import(pgn);
+            return library.importChessCom(message.id, pgn);
           });
           break;
         case "game.setOrientation": {
@@ -398,9 +436,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
           active.orientation = message.orientation;
           // Flipping the board says which side the user played (the sample game is not theirs).
           active.side = message.gameId === SAMPLE_GAME_ID ? null : message.orientation;
-          void library.setOrientation(message.gameId, message.orientation).catch((error: unknown) => {
-            console.error("could not save the board orientation", error);
-          });
+          void library
+            .setOrientation(message.gameId, message.orientation)
+            .catch((error: unknown) => console.error("could not save the board orientation", error))
+            // The list counts the errors of the side the user played.
+            .then(broadcastGames);
           broadcast({ type: "game.orientation", gameId: message.gameId, orientation: message.orientation });
           break;
         }
@@ -463,6 +503,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       await active.room.close();
       active.evaluator.stop();
       await active.analysis.stop();
+      await saveReview(active.id, active.analysis);
       for (const client of clients) client.terminate();
       wss.close();
       await new Promise<void>((resolve) => http.close(() => resolve()));

@@ -1,9 +1,11 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { isDeepStrictEqual } from "node:util";
+import type { GameReview as Review } from "../shared/annotate.ts";
 import type { Color, Game } from "../shared/game.ts";
 import { parsePgn } from "../shared/game.ts";
-import { Orientation, type GameSummary } from "../shared/protocol.ts";
+import { GameReview, Orientation, type GameSummary } from "../shared/protocol.ts";
 import { SAMPLE_PGN } from "../shared/samplePgn.ts";
 import { importPgn } from "./pgnImport.ts";
 
@@ -25,6 +27,10 @@ const StoredGame = z.object({
    * games. Null while unknown. Indexes saved before this field existed get it from orientation.
    */
   side: Orientation.nullable().optional(),
+  /** Its id in the user's chess.com list, once it has been seen there. */
+  chessComId: z.string().nullable().default(null),
+  /** Null until setReview: also in indexes saved before this field existed. */
+  review: GameReview.nullable().default(null),
 });
 type StoredGame = z.infer<typeof StoredGame> & { side: Color | null };
 
@@ -56,6 +62,8 @@ function describe(game: Game, addedAt: number, previous: StoredGame | undefined)
     openedAt: previous?.openedAt ?? 0,
     orientation: previous?.orientation ?? "white",
     side: previous?.side ?? null,
+    chessComId: previous?.chessComId ?? null,
+    review: previous?.review ?? null,
   };
 }
 
@@ -72,6 +80,14 @@ function movesKey(game: Game): string {
 function sameDay(a: string, b: string): boolean {
   const days = [a, b].map((date) => Date.parse(date.replaceAll(".", "-")) / (24 * 60 * 60 * 1000));
   return days.some(Number.isNaN) || Math.abs(days[0]! - days[1]!) <= 1;
+}
+
+/** One of the user's chess.com games, to be matched with the saved ones. */
+export interface ChessComListing {
+  readonly id: string;
+  readonly white: string;
+  readonly black: string;
+  readonly pgn: string;
 }
 
 /**
@@ -125,6 +141,9 @@ export class GameLibrary {
         event: game.event,
         plies: game.plies,
         openedAt: game.openedAt,
+        side: game.side,
+        chessComId: game.chessComId,
+        review: game.review,
       }))
       .sort((a, b) => b.openedAt - a.openedAt);
   }
@@ -158,6 +177,69 @@ export class GameLibrary {
     return id;
   }
 
+  /** Saves one of the user's chess.com games, like import(), and remembers which one it is. */
+  async importChessCom(chessComId: string, pgn: string): Promise<string> {
+    const id = await this.import(pgn);
+    await this.#update(id, { chessComId });
+    return id;
+  }
+
+  /** The saved game that is this one of the user's chess.com list, if any. */
+  findChessCom(chessComId: string): string | null {
+    for (const [id, stored] of this.#games) if (stored.chessComId === chessComId) return id;
+    return null;
+  }
+
+  /**
+   * Finds the saved games (pasted, for example) that are in the user's chess.com list. Returns
+   * whether it recognised any that was not already known to be there.
+   */
+  async recogniseChessCom(listed: readonly ChessComListing[]): Promise<boolean> {
+    let found = false;
+    const unknown = [...this.#games].filter(([id, stored]) => id !== SAMPLE_GAME_ID && stored.chessComId === null);
+    for (const { id: chessComId, white, black, pgn } of listed) {
+      // Reading every listed game would be slow: only those with the players of a saved one.
+      const samePlayers = unknown.some(
+        ([, stored]) => nameKey(stored.white) === nameKey(white) && nameKey(stored.black) === nameKey(black),
+      );
+      if (!samePlayers || this.findChessCom(chessComId) !== null) continue;
+      let id: string | null;
+      try {
+        id = await this.#findSame(parsePgn(pgn));
+      } catch {
+        // A game chess.js cannot read cannot have been saved.
+        continue;
+      }
+      if (id === null) continue;
+      await this.#update(id, { chessComId });
+      found = true;
+    }
+    return found;
+  }
+
+  /** Reads a saved game without opening it. */
+  async read(id: string): Promise<Game> {
+    return parsePgn(await this.#readPgn(id));
+  }
+
+  /** Keeps how the game's analysis is going, for the games list. */
+  async setReview(id: string, review: Review): Promise<void> {
+    await this.#update(id, { review });
+  }
+
+  async #update(id: string, change: Partial<StoredGame>): Promise<void> {
+    const stored = this.#games.get(id);
+    if (!stored) return;
+    const updated = { ...stored, ...change };
+    if (isDeepStrictEqual(updated, stored)) return;
+    this.#games.set(id, updated);
+    await this.#saveIndex();
+  }
+
+  async #readPgn(id: string): Promise<string> {
+    return id === SAMPLE_GAME_ID ? SAMPLE_PGN : readFile(join(this.#dir, `${id}.pgn`), "utf8");
+  }
+
   /** A saved game between the same two named players, on about the same day, with the same moves. */
   async #findSame(game: Game): Promise<string | null> {
     const wanted = describe(game, 0, undefined);
@@ -170,7 +252,7 @@ export class GameLibrary {
       if (nameKey(stored.white) !== white || nameKey(stored.black) !== black) continue;
       if (!sameDay(stored.date, wanted.date)) continue;
       try {
-        if (movesKey(parsePgn(await readFile(join(this.#dir, `${id}.pgn`), "utf8"))) === moves) return id;
+        if (movesKey(await this.read(id)) === moves) return id;
       } catch {
         // Its file is gone or damaged: it cannot be the one to open.
       }
@@ -182,7 +264,7 @@ export class GameLibrary {
   async open(id: string, now = Date.now()): Promise<LoadedGame> {
     const stored = this.#games.get(id);
     if (!stored) throw new Error(`Unknown game ${id}`);
-    const pgn = id === SAMPLE_GAME_ID ? SAMPLE_PGN : await readFile(join(this.#dir, `${id}.pgn`), "utf8");
+    const pgn = await this.#readPgn(id);
     const game = parsePgn(pgn);
     let { side, orientation } = stored;
     if (side === null && id !== SAMPLE_GAME_ID) {
@@ -190,9 +272,7 @@ export class GameLibrary {
       side = this.#guessSide(game);
       if (side) orientation = side;
     }
-    const updated = { ...stored, openedAt: now, side, orientation };
-    this.#games.set(id, updated);
-    await this.#saveIndex();
+    await this.#update(id, { openedAt: now, side, orientation });
     return { id, pgn, game, orientation, side };
   }
 
@@ -201,12 +281,9 @@ export class GameLibrary {
    * theirs). Returns the side the user played, as now known.
    */
   async setOrientation(id: string, orientation: Orientation): Promise<Color | null> {
-    const stored = this.#games.get(id);
-    if (!stored) return null;
+    if (!this.#games.has(id)) return null;
     const side = id === SAMPLE_GAME_ID ? null : orientation;
-    if (stored.orientation === orientation && stored.side === side) return side;
-    this.#games.set(id, { ...stored, orientation, side });
-    await this.#saveIndex();
+    await this.#update(id, { orientation, side });
     return side;
   }
 

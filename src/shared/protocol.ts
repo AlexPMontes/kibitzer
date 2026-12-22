@@ -63,7 +63,16 @@ export type Orientation = z.infer<typeof Orientation>;
 /** Game ids are hex hashes of the PGN (or "sample"); they also name files, so keep them plain. */
 export const GameId = z.string().regex(/^[a-z0-9]{1,64}$/);
 
-/** A saved game as shown in the recent games list. */
+const ErrorCounts = z.object({
+  inaccuracy: z.number().int(),
+  mistake: z.number().int(),
+  blunder: z.number().int(),
+});
+
+/** How far a game's analysis got, and each player's errors in what was analysed. */
+export const GameReview = z.object({ done: z.number().int(), white: ErrorCounts, black: ErrorCounts });
+
+/** A saved game as shown on the games screen. */
 export const GameSummary = z.object({
   id: GameId,
   white: z.string(),
@@ -75,6 +84,12 @@ export const GameSummary = z.object({
   plies: z.number().int().min(0),
   /** Epoch ms of the last time the game was opened. */
   openedAt: z.number(),
+  /** The side the user played, if known. */
+  side: Orientation.nullable(),
+  /** The same game in the user's chess.com list (ChessComGame.id), if it is known to be there. */
+  chessComId: z.string().nullable(),
+  /** The game is fully analysed when `done` is plies + 1. */
+  review: GameReview.nullable(),
 });
 export type GameSummary = z.infer<typeof GameSummary>;
 

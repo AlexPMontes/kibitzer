@@ -75,6 +75,24 @@ describe("chess.com games over WebSocket", () => {
     expect((await client.nextOf("game.orientation")).orientation).toBe("black");
   });
 
+  it("marks a pasted game as one of the user's list, and opens that same one from it", async () => {
+    const client = connect();
+    await client.nextOf("hello");
+    client.send({ type: "game.import", pgn: `${HEADERS}\n\n1. e4 e5 2. Nf3 Nc6 0-1` });
+    const pasted = (await client.nextOf("game.opened")).game.id;
+    expect((await client.nextOf("games.list")).games.find((game) => game.id === pasted)?.chessComId).toBeNull();
+    client.send({ type: "chesscom.list", username: "alice", count: 50 });
+    expect((await client.nextOf("games.list")).games.find((game) => game.id === pasted)?.chessComId).toBe("game-1");
+
+    await server.close();
+    server = await start();
+    // Already saved: it opens without listing the games again.
+    const later = connect();
+    await later.nextOf("hello");
+    later.send({ type: "chesscom.open", id: "game-1" });
+    expect((await later.nextOf("game.opened")).game.id).toBe(pasted);
+  });
+
   it("explains an unknown player and a game it has not listed", async () => {
     const client = connect();
     await client.nextOf("hello");

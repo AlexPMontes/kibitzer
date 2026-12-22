@@ -8,6 +8,7 @@ import { BoardStore } from "../src/server/boardStore.ts";
 import { createBoardToolHandlers } from "../src/server/boardTools.ts";
 import { evaluatePosition } from "../src/server/engine/evaluate.ts";
 import { EnginePool } from "../src/server/engine/pool.ts";
+import { reviewGame } from "../src/shared/annotate.ts";
 import { fenAtPly, parsePgn } from "../src/shared/game.ts";
 import type { PositionAnalysis, ServerMessage } from "../src/shared/protocol.ts";
 import { SAMPLE_PGN } from "../src/shared/samplePgn.ts";
@@ -167,6 +168,11 @@ describe("analysis over WebSocket", () => {
       }
       await server.analysis.finished();
       expect(positions).toEqual(server.analysis.state.positions);
+
+      // The games list learns how it went.
+      const sample = (await client.nextOf("games.list")).games.find((saved) => saved.id === "sample");
+      expect(sample?.review).toEqual(reviewGame(game, positions));
+      expect(sample?.review?.done).toBe(34);
     } finally {
       await server.close();
     }

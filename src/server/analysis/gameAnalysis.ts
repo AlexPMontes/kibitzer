@@ -34,6 +34,30 @@ export function overPosition(fen: string): PositionAnalysis | null {
   return { eval: evaluation, best: null, pv: [] };
 }
 
+/** The positions of `game` analysed so far, from its file (if it matches this engine and budget). */
+export async function loadPositions(
+  options: Pick<GameAnalysisOptions, "game" | "nodes" | "file">,
+): Promise<(PositionAnalysis | null)[]> {
+  const count = options.game.plies.length + 1;
+  let positions: (PositionAnalysis | null)[] = Array.from({ length: count }, () => null);
+  try {
+    const saved = SavedAnalysis.safeParse(JSON.parse(await readFile(options.file, "utf8")));
+    if (
+      saved.success &&
+      saved.data.engine === ENGINE_ID &&
+      saved.data.nodes === options.nodes &&
+      saved.data.positions.length === count
+    ) {
+      positions = saved.data.positions;
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn(`ignoring ${options.file}`, error);
+  }
+  // Game-over positions need no engine.
+  for (let ply = 0; ply < count; ply++) positions[ply] ??= overPosition(fenAtPly(options.game, ply));
+  return positions;
+}
+
 /**
  * Stockfish's analysis of every position of one game, at the same node budget as
  * evaluate_position, so the evaluation bar, the move classifications and what Claude is told all
@@ -62,24 +86,11 @@ export class GameAnalysis {
 
   /** Loads the saved analysis (if it matches this engine and budget). Call start() to go on. */
   static async load(options: GameAnalysisOptions): Promise<GameAnalysis> {
-    const count = options.game.plies.length + 1;
-    let positions: (PositionAnalysis | null)[] = Array.from({ length: count }, () => null);
-    try {
-      const saved = SavedAnalysis.safeParse(JSON.parse(await readFile(options.file, "utf8")));
-      if (
-        saved.success &&
-        saved.data.engine === ENGINE_ID &&
-        saved.data.nodes === options.nodes &&
-        saved.data.positions.length === count
-      ) {
-        positions = saved.data.positions;
-      }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn(`ignoring ${options.file}`, error);
-    }
-    // Game-over positions need no engine.
-    for (let ply = 0; ply < count; ply++) positions[ply] ??= overPosition(fenAtPly(options.game, ply));
-    return new GameAnalysis(options, positions);
+    return new GameAnalysis(options, await loadPositions(options));
+  }
+
+  get game(): Game {
+    return this.#options.game;
   }
 
   get state(): AnalysisState {

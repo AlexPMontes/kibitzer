@@ -47,6 +47,9 @@ describe("GameLibrary", () => {
       event: "",
       plies: 7,
       openedAt: 0,
+      side: null,
+      chessComId: null,
+      review: null,
     });
     expect(await readFile(join(dir, `${id}.pgn`), "utf8")).toBe(`${GAME}\n`);
     expect((await stat(join(dir, `${id}.pgn`))).mode & 0o777).toBe(0o600);
@@ -61,6 +64,30 @@ describe("GameLibrary", () => {
     expect(await library.import(pgn("2026.12.12", clocks))).toBe(pasted);
     expect(await library.import(pgn("2026.12.14", clocks))).not.toBe(pasted);
     expect(await library.import(pgn("2026.12.11", "1. e4 e5 2. Nf3 d6"))).not.toBe(pasted);
+  });
+
+  it("recognises pasted games in the user's chess.com list, and remembers it with their review", async () => {
+    const library = await GameLibrary.load(dir);
+    const pasted = await library.import(game("Alice", "Bob"));
+    const listing = (id: string, white: string, pgn: string) => ({ id, white, black: "Bob", pgn });
+    const listed = [
+      listing("other-moves", "alice", game("Alice", "Bob").replace("Nc6", "d6")),
+      listing("same", "alice", game("Alice", "Bob")),
+      listing("other-player", "Carol", game("Carol", "Bob")),
+    ];
+    expect(await library.recogniseChessCom(listed)).toBe(true);
+    expect(await library.recogniseChessCom(listed)).toBe(false);
+    const none = { inaccuracy: 0, mistake: 0, blunder: 0 };
+    const review = { done: 5, white: { ...none, blunder: 1 }, black: none };
+    await library.setReview(pasted, review);
+
+    const reloaded = await GameLibrary.load(dir);
+    expect(reloaded.findChessCom("same")).toBe(pasted);
+    expect(reloaded.findChessCom("other-moves")).toBeNull();
+    expect(reloaded.list().find((saved) => saved.id === pasted)).toMatchObject({ chessComId: "same", review });
+    // A game opened from the list is known from the start.
+    const carol = await reloaded.importChessCom("other-player", listed[2]!.pgn);
+    expect(reloaded.findChessCom("other-player")).toBe(carol);
   });
 
   it("knows the user's side from their chess.com name, also in games saved before", async () => {

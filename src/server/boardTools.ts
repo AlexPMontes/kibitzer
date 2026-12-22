@@ -1,8 +1,8 @@
 import { Chess } from "chess.js";
 import { positionFacts, type LastMove, type PositionFacts } from "../shared/boardFacts.ts";
-import { annotateGame, type MoveAnnotation } from "../shared/annotate.ts";
+import { annotateGame, countErrors, type MoveAnnotation } from "../shared/annotate.ts";
 import { formatSeconds, moveClocks } from "../shared/clock.ts";
-import { JUDGEMENT_SYMBOL, type Judgement } from "../shared/classify.ts";
+import { JUDGEMENT_SYMBOL } from "../shared/classify.ts";
 import { clampPly, fenAtPly, moveLabel, uciToSan, type Color, type Game } from "../shared/game.ts";
 import type { BoardStore } from "./boardStore.ts";
 import { variationText } from "../shared/variation.ts";
@@ -156,9 +156,8 @@ export function errorCounts(
   done: boolean,
 ): string {
   const count = (color: Color) => {
-    const judged = annotations.filter((note, index) => game.plies[index]!.color === color && note.judgement);
-    const of = (judgement: Judgement) => judged.filter((note) => note.judgement === judgement).length;
-    return `${of("inaccuracy")} ?!, ${of("mistake")} ?, ${of("blunder")} ??`;
+    const { inaccuracy, mistake, blunder } = countErrors(game, annotations, color);
+    return `${inaccuracy} ?!, ${mistake} ?, ${blunder} ??`;
   };
   const title = done ? "Errors" : "Errors so far";
   if (!side) return `${title}: White ${count("white")}; Black ${count("black")}.`;

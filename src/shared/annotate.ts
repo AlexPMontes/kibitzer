@@ -1,5 +1,5 @@
 import { judgeMove, type Evaluation, type Judgement } from "./classify.ts";
-import type { Game } from "./game.ts";
+import type { Color, Game } from "./game.ts";
 
 /** What the analysis has for one position: its evaluation and the engine's move (UCI). */
 export interface AnalysedPosition {
@@ -34,4 +34,32 @@ export function annotateGame(game: Game, positions: readonly (AnalysedPosition |
         : null;
     return { eval: after?.eval ?? null, top, judgement, best: judgement ? (before?.best ?? null) : null };
   });
+}
+
+/** How many of a player's moves got each mark. */
+export type ErrorCounts = Readonly<Record<Judgement, number>>;
+
+export function countErrors(game: Game, annotations: readonly MoveAnnotation[], color: Color): ErrorCounts {
+  const counts = { inaccuracy: 0, mistake: 0, blunder: 0 };
+  annotations.forEach((note, index) => {
+    if (note.judgement && game.plies[index]!.color === color) counts[note.judgement] += 1;
+  });
+  return counts;
+}
+
+/** What the games list shows of a game's analysis. */
+export interface GameReview {
+  /** Positions analysed, out of the game's plies plus the start. */
+  readonly done: number;
+  readonly white: ErrorCounts;
+  readonly black: ErrorCounts;
+}
+
+export function reviewGame(game: Game, positions: readonly (AnalysedPosition | null)[]): GameReview {
+  const annotations = annotateGame(game, positions);
+  return {
+    done: positions.filter((position) => position !== null).length,
+    white: countErrors(game, annotations, "white"),
+    black: countErrors(game, annotations, "black"),
+  };
 }
