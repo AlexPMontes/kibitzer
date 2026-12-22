@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CLAUDE_NOT_FOUND_MESSAGE, ClaudeChat, TurnInProgressError } from "../src/server/claude/chat.ts";
+import { CLAUDE_LOGGED_OUT_MESSAGE, CLAUDE_NOT_FOUND_MESSAGE, ClaudeChat, TurnInProgressError } from "../src/server/claude/chat.ts";
 import type { RunTurnOptions, RunTurnResult } from "../src/server/claude/runTurn.ts";
 import { SessionStore } from "../src/server/claude/sessionStore.ts";
 import { parseStreamLine, type ClaudeStreamEvent } from "../src/server/claude/stream.ts";
@@ -171,19 +171,34 @@ describe("ClaudeChat", () => {
     expect(outcome).toEqual({ status: "failed", error: CLAUDE_NOT_FOUND_MESSAGE, text: "", usage: null });
   });
 
+  it("says how to log in from outside Claude Code", async () => {
+    const loggedOut = line({
+      type: "result",
+      subtype: "success",
+      is_error: true,
+      result: "Not logged in · Please run /login",
+      session_id: "s",
+      duration_ms: 1,
+      usage: { input_tokens: 0, output_tokens: 0 },
+    });
+    const fake = fakeClaude([replay([INIT, loggedOut], { exitCode: 1 })]);
+    const outcome = await makeChat(fake.runTurn).send("game-1", "hi", () => {});
+    expect(outcome).toMatchObject({ status: "failed", error: CLAUDE_LOGGED_OUT_MESSAGE });
+  });
+
   it("reports Claude's error message when a turn fails", async () => {
     const failed = line({
       type: "result",
       subtype: "success",
       is_error: true,
-      result: "Not logged in · Please run /login",
+      result: "API Error: Overloaded",
       session_id: "s",
       duration_ms: 0,
       usage: { input_tokens: 0, output_tokens: 0 },
     });
     const fake = fakeClaude([replay([INIT, failed], { exitCode: 1 })]);
     const outcome = await makeChat(fake.runTurn).send("game-1", "hi", () => {});
-    expect(outcome).toMatchObject({ status: "failed", error: "Not logged in · Please run /login" });
+    expect(outcome).toMatchObject({ status: "failed", error: "API Error: Overloaded" });
   });
 });
 

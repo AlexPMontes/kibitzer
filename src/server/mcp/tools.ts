@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ARROW_COLORS, ArrowColor, Square, type Arrow } from "../../shared/protocol.ts";
 import type { PositionFacts } from "../../shared/boardFacts.ts";
 import { MAX_VARIATION_PLIES } from "../../shared/variation.ts";
+import { kibitzerVersion } from "../paths.ts";
 
 /** Name of our MCP server as Claude sees it; tools are exposed as `mcp__chess__<tool>`. */
 export const CHESS_MCP_SERVER_NAME = "chess";
@@ -64,7 +65,7 @@ function jsonResult(value: unknown) {
 
 /** A fresh MCP server instance exposing the board tools, backed by `handlers`. */
 export function createChessMcpServer(handlers: ChessToolHandlers): McpServer {
-  const server = new McpServer({ name: CHESS_MCP_SERVER_NAME, version: "0.0.0" });
+  const server = new McpServer({ name: CHESS_MCP_SERVER_NAME, version: kibitzerVersion() });
 
   server.registerTool(
     "ping",

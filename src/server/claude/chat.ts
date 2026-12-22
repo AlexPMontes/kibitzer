@@ -23,6 +23,8 @@ export interface ClaudeChatOptions {
   readonly mcp: { readonly url: string; readonly token: string };
   readonly systemPrompt: string;
   readonly model?: string;
+  /** Environment of the `claude` process (see `checkClaude`). Default: this process's. */
+  readonly env?: NodeJS.ProcessEnv;
   readonly executable?: string;
   /** Injected in tests. */
   readonly runTurn?: typeof runClaudeTurn;
@@ -36,6 +38,12 @@ export class TurnInProgressError extends Error {
 
 export const CLAUDE_NOT_FOUND_MESSAGE =
   "Claude Code (the `claude` command) was not found. Install it and log in with your subscription: https://claude.com/claude-code";
+
+export const CLAUDE_LOGGED_OUT_MESSAGE =
+  "Claude Code is not logged in. Run `claude auth login` in a terminal, then send your message again.";
+
+/** Claude Code's own message says to run /login, which only exists in its interactive mode. */
+const LOGGED_OUT = /^Not logged in\b/;
 
 interface Attempt {
   readonly sawInit: boolean;
@@ -135,7 +143,7 @@ export class ClaudeChat {
   async #attempt(session: StoredSession, turn: TurnInput): Promise<Attempt> {
     const { prompt, mcpConfigPath, signal, onEvent } = turn;
     const model = turn.model ?? this.#options.model;
-    const { executable } = this.#options;
+    const { env, executable } = this.#options;
     const empty = { sawInit: false, forwardedOutput: false, result: null, deltas: "", stderr: "" };
     // Cancelled while preparing the turn: don't start Claude at all.
     if (signal.aborted) return { ...empty, exitCode: null, spawnError: null };
@@ -155,6 +163,7 @@ export class ClaudeChat {
         cwd: this.#options.cwd,
         prompt,
         signal,
+        ...(env === undefined ? {} : { env }),
         ...(executable === undefined ? {} : { executable }),
         onEvent: (event) => {
           if (event.kind === "init") sawInit = true;
@@ -206,5 +215,5 @@ function toOutcome(attempt: Attempt, cancelled: boolean): TurnOutcome {
     (result?.isError ? result.text : null) ||
     attempt.stderr.trim() ||
     `Claude Code exited with code ${attempt.exitCode}`;
-  return { status: "failed", error, text, usage };
+  return { status: "failed", error: LOGGED_OUT.test(error) ? CLAUDE_LOGGED_OUT_MESSAGE : error, text, usage };
 }

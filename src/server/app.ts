@@ -36,6 +36,7 @@ import { COACH_SYSTEM_PROMPT } from "./claude/systemPrompt.ts";
 import { createMcpRequestHandler } from "./mcp/http.ts";
 import { createChessMcpServer } from "./mcp/tools.ts";
 import { claudeWorkingDirectory, kibitzerHome } from "./paths.ts";
+import { loadWebApp } from "./webApp.ts";
 
 export interface ServerOptions {
   readonly host: string;
@@ -46,6 +47,10 @@ export interface ServerOptions {
    * own origin is always allowed. Any other website open in the user's browser is rejected.
    */
   readonly extraAllowedOrigins?: readonly string[];
+  /** Folder of the built web app, to serve it too. In development Vite serves it instead. */
+  readonly webRoot?: string;
+  /** Environment for the `claude` process (default: this process's). */
+  readonly claudeEnv?: NodeJS.ProcessEnv;
   /** Model to start with when the user has not picked one yet (default: Sonnet). */
   readonly model?: ChatModel;
   /** Node budget for evaluate_position and the game analysis (tests use a small one). */
@@ -60,6 +65,8 @@ export interface ServerOptions {
 
 export interface RunningServer {
   readonly port: number;
+  /** Random id that /health answers with, to tell this server from any other. */
+  readonly instance: string;
   /** Board of the open game (changes when another game is opened). */
   readonly board: BoardStore;
   readonly chat: ClaudeChat;
@@ -135,6 +142,8 @@ async function openLastGame(library: GameLibrary): Promise<LoadedGame> {
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
+  const instance = randomUUID();
+  const webApp = options.webRoot === undefined ? null : await loadWebApp(options.webRoot);
   const settings = await SettingsStore.load(join(kibitzerHome(), "settings.json"), {
     model: options.model ?? DEFAULT_CHAT_MODEL,
     chessComUser: null,
@@ -186,9 +195,10 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     }
     if (req.method === "GET" && req.url === "/health") {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ ok: true }));
+      res.end(JSON.stringify({ ok: true, instance }));
       return;
     }
+    if (webApp?.(req, res)) return;
     res.writeHead(404, { "content-type": "text/plain" });
     res.end("Not found");
   });
@@ -483,7 +493,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     });
   });
 
-  await new Promise<void>((resolve) => http.listen(options.port, options.host, resolve));
+  await new Promise<void>((resolve, reject) => {
+    http.once("error", reject);
+    http.listen(options.port, options.host, () => {
+      http.off("error", reject);
+      resolve();
+    });
+  });
   const { port } = http.address() as AddressInfo;
 
   chat = new ClaudeChat({
@@ -491,6 +507,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     cwd: claudeWorkingDirectory(),
     mcp: { url: `http://${options.host}:${port}/mcp`, token: mcpToken },
     systemPrompt: COACH_SYSTEM_PROMPT,
+    ...(options.claudeEnv === undefined ? {} : { env: options.claudeEnv }),
     ...(options.runClaudeTurn === undefined ? {} : { runTurn: options.runClaudeTurn }),
   });
   active = await activate(await openLastGame(library));
@@ -516,6 +533,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
   return {
     port,
+    instance,
     get board() {
       return active.board;
     },

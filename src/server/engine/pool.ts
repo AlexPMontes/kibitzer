@@ -1,11 +1,10 @@
 import { availableParallelism } from "node:os";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { packageRoot } from "../paths.ts";
 import { EngineAbortedError, UciEngine, type UciSearchOptions, type UciSearchResult } from "./uci.ts";
 
 /** The vendored Stockfish build (see vendor/stockfish/README.md). */
-export const BUNDLED_ENGINE_PATH = fileURLToPath(
-  new URL("../../../vendor/stockfish/stockfish-19-lite-single.js", import.meta.url),
-);
+export const BUNDLED_ENGINE_PATH = join(packageRoot(), "vendor/stockfish/stockfish-19-lite-single.js");
 
 /**
  * Two engines, so the game analysis goes twice as fast, but one on machines with two threads or

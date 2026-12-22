@@ -5,6 +5,8 @@ import { parseStreamLine, type ClaudeStreamEvent } from "./stream.ts";
 export interface RunTurnOptions {
   readonly args: readonly string[];
   readonly cwd: string;
+  /** Default: this process's environment. */
+  readonly env?: NodeJS.ProcessEnv;
   /** User message, written to stdin (keeps it out of argv and avoids variadic-flag parsing). */
   readonly prompt: string;
   readonly onEvent: (event: ClaudeStreamEvent) => void;
@@ -26,6 +28,7 @@ export function runClaudeTurn(options: RunTurnOptions): Promise<RunTurnResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(options.executable ?? "claude", options.args, {
       cwd: options.cwd,
+      ...(options.env === undefined ? {} : { env: options.env }),
       stdio: ["pipe", "pipe", "pipe"],
     });
 

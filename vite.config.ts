@@ -24,5 +24,6 @@ export default defineConfig({
   build: {
     outDir: "../../dist/web",
     emptyOutDir: true,
+    license: { fileName: "THIRD-PARTY-LICENSES.md" },
   },
 });

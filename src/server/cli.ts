@@ -1,0 +1,113 @@
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { startServer } from "./app.ts";
+import { kibitzerVersion, packageRoot } from "./paths.ts";
+import { checkClaude, describeClaude } from "./startup/claudeStatus.ts";
+import { openBrowser } from "./startup/openBrowser.ts";
+import { findFreePort, findRunningInstance, forgetInstance, recordInstance } from "./startup/runningInstance.ts";
+
+const HOST = "127.0.0.1";
+const DEFAULT_PORT = 4848;
+const PORTS_TO_TRY = 20;
+const SHUTDOWN_TIMEOUT_MS = 3_000;
+const REPEATED_SIGNAL_MS = 500;
+
+const HELP = `Kibitzer ${kibitzerVersion()}: review your chess games with Stockfish and your own Claude.
+
+Usage: kibitzer [options]
+
+  --port <number>  Port to use (default: ${DEFAULT_PORT}, or the next free one)
+  --no-open        Do not open the browser
+  --version        Show the version
+  --help           Show this help`;
+
+function fail(message: string): never {
+  console.error(message);
+  process.exit(1);
+}
+
+function readOptions() {
+  try {
+    const { values } = parseArgs({
+      options: {
+        port: { type: "string" },
+        "no-open": { type: "boolean", default: false },
+        version: { type: "boolean", default: false },
+        help: { type: "boolean", default: false },
+      },
+    });
+    const port = values.port === undefined ? null : Number(values.port);
+    if (port !== null && !(Number.isInteger(port) && port > 0 && port <= 65_535)) {
+      throw new Error(`"${values.port}" is not a valid port.`);
+    }
+    return { ...values, port };
+  } catch (error) {
+    return fail(`${(error as Error).message}\n\n${HELP}`);
+  }
+}
+
+async function choosePort(asked: number | null): Promise<number> {
+  const port = await findFreePort(HOST, asked ?? DEFAULT_PORT, asked === null ? PORTS_TO_TRY : 1);
+  if (port !== null) return port;
+  return fail(
+    asked === null
+      ? `Ports ${DEFAULT_PORT} to ${DEFAULT_PORT + PORTS_TO_TRY - 1} are all in use. Choose another one with --port.`
+      : `Port ${asked} is in use by another program. Choose another one with --port.`,
+  );
+}
+
+const options = readOptions();
+if (options.help) {
+  console.log(HELP);
+  process.exit(0);
+}
+if (options.version) {
+  console.log(kibitzerVersion());
+  process.exit(0);
+}
+
+const open = (url: string) => {
+  if (!options["no-open"]) openBrowser(url);
+};
+
+const running = await findRunningInstance();
+if (running !== null) {
+  console.log(`Kibitzer is already running at ${running}`);
+  open(running);
+  process.exit(0);
+}
+
+console.log(`Kibitzer ${kibitzerVersion()}`);
+const [claude, port] = await Promise.all([checkClaude(), choosePort(options.port)]);
+for (const line of describeClaude(claude)) console.log(line);
+
+const server = await startServer({
+  host: HOST,
+  port,
+  webRoot: join(packageRoot(), "dist/web"),
+  claudeEnv: claude.env,
+});
+const url = `http://${HOST}:${server.port}`;
+await recordInstance(server, url);
+console.log(`Running at ${url} (Ctrl+C to quit)`);
+open(url);
+
+let closingSince: number | null = null;
+async function shutDown(): Promise<void> {
+  // Pressing Ctrl+C again does not wait. Through npx one press arrives twice, almost at once.
+  if (closingSince !== null) {
+    if (Date.now() - closingSince > REPEATED_SIGNAL_MS) process.exit(1);
+    return;
+  }
+  closingSince = Date.now();
+  setTimeout(() => process.exit(1), SHUTDOWN_TIMEOUT_MS).unref();
+  try {
+    await forgetInstance(server);
+    await server.close();
+    process.exit(0);
+  } catch (error) {
+    console.error("Kibitzer did not close cleanly", error);
+    process.exit(1);
+  }
+}
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => void shutDown());
