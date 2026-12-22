@@ -11,7 +11,14 @@ import {
   type OpenGame,
   type Orientation,
 } from "../shared/protocol.ts";
-import { applyLocalNavigate, applyServerState, INITIAL_LOCAL_BOARD, localBoardFrom, type LocalBoard } from "./sync.ts";
+import {
+  applyLocalNavigate,
+  applyLocalVariation,
+  applyServerState,
+  INITIAL_LOCAL_BOARD,
+  localBoardFrom,
+  type LocalBoard,
+} from "./sync.ts";
 
 export type ConnectionStatus = "connecting" | "open" | "closed";
 
@@ -34,12 +41,24 @@ interface AppState {
   /** Why the last import or open failed, shown on the games screen. */
   readonly gameNotice: string | null;
   readonly board: LocalBoard;
+  /**
+   * A variation that just arrived is played move by move before the board settles on its last
+   * move. While this is set, the board shows `index` moves of it (0 is the position it starts from).
+   */
+  readonly playback: { readonly id: number; readonly index: number } | null;
   readonly chat: ChatState;
   /** Last reason the server refused a chat message, shown until the next send. */
   readonly chatNotice: string | null;
   /** Model for the next message, shared by every tab and remembered by the server. */
   readonly model: ChatModel;
+  /** Shows a ply of the game, leaving any variation. */
   navigate(ply: number): void;
+  /** Shows the first `index` moves of the current variation; 0 goes back to the game where it starts. */
+  viewVariation(index: number): void;
+  /** Asks the server to show a variation again (from a chat tool chip). */
+  showVariation(fromPly: number, moves: readonly string[]): void;
+  /** Advances the playback of a new variation by one move. */
+  tickPlayback(): void;
   sendChat(text: string): boolean;
   cancelChat(): void;
   newChat(): void;
@@ -69,6 +88,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   opening: false,
   gameNotice: null,
   board: INITIAL_LOCAL_BOARD,
+  playback: null,
   chat: EMPTY_CHAT,
   chatNotice: null,
   model: DEFAULT_CHAT_MODEL,
@@ -114,12 +134,52 @@ export const useAppStore = create<AppState>()((set, get) => ({
     const { game, gameId, board, status } = get();
     if (!game || gameId === null || status !== "open") return;
     const target = clampPly(game, ply);
-    if (target === board.ply) return;
+    set({ playback: null });
+    if (target === board.ply && board.variationIndex === null) return;
     const next = applyLocalNavigate(board, target);
     set({ board: next });
     sendMessage({ type: "board.navigate", gameId, ply: target, seq: next.sentSeq });
   },
+  viewVariation(index) {
+    const { gameId, board, status } = get();
+    const variation = board.variation;
+    if (!variation || gameId === null || status !== "open") return;
+    if (index <= 0) {
+      get().navigate(variation.fromPly);
+      return;
+    }
+    const target = Math.min(index, variation.moves.length);
+    set({ playback: null });
+    if (target === board.variationIndex) return;
+    const next = applyLocalVariation(board, target);
+    set({ board: next });
+    sendMessage({ type: "board.viewVariation", gameId, variationId: variation.id, index: target, seq: next.sentSeq });
+  },
+  showVariation(fromPly, moves) {
+    const { gameId, status } = get();
+    if (gameId === null || status !== "open") return;
+    sendMessage({ type: "board.showVariation", gameId, fromPly, moves: [...moves] });
+  },
+  tickPlayback() {
+    const { playback, board } = get();
+    if (!playback) return;
+    const length = board.variation?.id === playback.id ? board.variation.moves.length : 0;
+    set({ playback: playback.index + 1 >= length ? null : { ...playback, index: playback.index + 1 } });
+  },
 }));
+
+/**
+ * A variation that has just been shown (by Claude or from the chat) is played from its start;
+ * anything else that moves the board away from it stops the playback.
+ */
+function nextPlayback(previous: LocalBoard, next: LocalBoard): AppState["playback"] {
+  const variation = next.variation;
+  const shownNow = variation !== null && next.variationIndex === variation.moves.length;
+  if (shownNow && variation.id !== previous.variation?.id) return { id: variation.id, index: 0 };
+  const playback = useAppStore.getState().playback;
+  if (!playback || variation?.id !== playback.id || next.variationIndex === null) return null;
+  return playback;
+}
 
 function openGameState(open: OpenGame) {
   return {
@@ -127,6 +187,7 @@ function openGameState(open: OpenGame) {
     game: parsePgn(open.game.pgn),
     orientation: open.game.orientation,
     board: localBoardFrom(open.board),
+    playback: null,
     chat: open.chat,
     analysis: open.analysis,
   };
@@ -200,9 +261,8 @@ function handleMessage(data: unknown): void {
       const { board, clientId, gameId } = useAppStore.getState();
       // States of a game that is no longer open can still arrive just before game.opened.
       if (clientId === null || message.board.gameId !== gameId) return;
-      useAppStore.setState({
-        board: applyServerState(board, message.board, message.origin, clientId),
-      });
+      const next = applyServerState(board, message.board, message.origin, clientId);
+      useAppStore.setState({ board: next, playback: nextPlayback(board, next) });
       break;
     }
     case "chat.rejected":

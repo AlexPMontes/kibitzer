@@ -111,6 +111,19 @@
   font-size: 0.8rem;
 }
 
+/* A variation chip: click to play it on the board again. */
+.replay {
+  background: none;
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.replay:hover {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+
 .toolIcon {
   font-weight: 700;
 }

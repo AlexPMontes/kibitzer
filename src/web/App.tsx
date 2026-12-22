@@ -1,10 +1,11 @@
 import { useEffect } from "react";
-import { fenAtPly, playerName, type Game } from "../shared/game.ts";
+import { moveLabel, playerName, type Game } from "../shared/game.ts";
 import { EvalBar } from "./analysis/EvalBar.tsx";
 import { EvalGraph } from "./analysis/EvalGraph.tsx";
 import { useAnnotations } from "./analysis/useAnnotations.ts";
 import { Board } from "./board/Board.tsx";
 import { MoveList } from "./board/MoveList.tsx";
+import { useBoardView, useVariationPlayback } from "./board/useBoardView.ts";
 import { Chat } from "./chat/Chat.tsx";
 import { GamesScreen } from "./games/GamesScreen.tsx";
 import { useAppStore, type ConnectionStatus } from "./store.ts";
@@ -50,55 +51,76 @@ function AnalysisProgress({ done, total }: { done: number; total: number }) {
   );
 }
 
+/** One move back or forward: within the variation while it is shown, in the game otherwise. */
+function step(delta: number): void {
+  const { board, playback, navigate, viewVariation } = useAppStore.getState();
+  const variation = board.variation;
+  const playing = playback !== null && playback.id === variation?.id;
+  if (variation && (board.variationIndex !== null || playing)) {
+    viewVariation((playing ? playback.index : (board.variationIndex ?? 0)) + delta);
+    return;
+  }
+  navigate(board.ply + delta);
+}
+
+/** Back to the game, at the move the variation starts from. */
+function leaveVariation(): void {
+  const { board, navigate } = useAppStore.getState();
+  if (board.variation) navigate(board.variation.fromPly);
+}
+
 function AnalysisView({ game }: { game: Game }) {
-  const ply = useAppStore((state) => state.board.ply);
-  const arrows = useAppStore((state) => state.board.arrows);
   const goTo = useAppStore((state) => state.navigate);
+  const viewVariation = useAppStore((state) => state.viewVariation);
   const orientation = useAppStore((state) => state.orientation);
   const flipBoard = useAppStore((state) => state.flipBoard);
   const showScreen = useAppStore((state) => state.showScreen);
   const annotations = useAnnotations(game);
+  const view = useBoardView(game);
+  useVariationPlayback();
+  const { ply, move } = view;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey || isTypingTarget(event.target)) return;
-      const actions: Record<string, (current: number) => number> = {
-        ArrowLeft: (current) => current - 1,
-        ArrowRight: (current) => current + 1,
-        ArrowUp: () => 0,
-        Home: () => 0,
-        ArrowDown: () => game.plies.length,
-        End: () => game.plies.length,
+      const actions: Record<string, () => void> = {
+        ArrowLeft: () => step(-1),
+        ArrowRight: () => step(1),
+        ArrowUp: () => useAppStore.getState().navigate(0),
+        Home: () => useAppStore.getState().navigate(0),
+        ArrowDown: () => useAppStore.getState().navigate(game.plies.length),
+        End: () => useAppStore.getState().navigate(game.plies.length),
+        Escape: leaveVariation,
+        f: () => useAppStore.getState().flipBoard(),
+        F: () => useAppStore.getState().flipBoard(),
       };
-      if (event.key === "f" || event.key === "F") {
-        event.preventDefault();
-        useAppStore.getState().flipBoard();
-        return;
-      }
       const action = actions[event.key];
       if (!action) return;
       event.preventDefault();
-      const { board, navigate } = useAppStore.getState();
-      navigate(action(board.ply));
+      action();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [game]);
 
-  const move = ply === 0 ? null : (game.plies[ply - 1] ?? null);
   const white = playerName(game, "white");
   const black = playerName(game, "black");
+  const replaced = view.variation ? (game.plies[view.variation.variation.fromPly] ?? null) : null;
 
   return (
     <div className={styles.layout}>
       <section className={styles.boardColumn}>
-        <EvalBar evaluation={annotations.evaluations[ply] ?? null} orientation={orientation} />
+        {/* Variation positions have no evaluation yet: the bar waits (step 9 evaluates them). */}
+        <EvalBar
+          evaluation={view.inVariation ? null : (annotations.evaluations[ply] ?? null)}
+          orientation={orientation}
+        />
         <Board
-          fen={fenAtPly(game, ply)}
+          fen={view.fen}
           lastMove={move ? [move.from, move.to] : null}
           orientation={orientation}
           check={move ? /[+#]$/.test(move.san) : false}
-          arrows={arrows}
+          arrows={view.arrows}
         />
       </section>
 
@@ -124,11 +146,28 @@ function AnalysisView({ game }: { game: Game }) {
           currentPly={ply}
           onSelect={goTo}
         />
-        <MoveList plies={game.plies} marks={annotations.marks} currentPly={ply} onSelect={goTo} />
+        {view.inVariation && view.variation && (
+          <div className={styles.variationBar} role="status">
+            <span className={styles.variationLabel}>
+              {replaced ? `Instead of ${moveLabel(replaced)}` : "After the game"}
+            </span>
+            <button type="button" onClick={leaveVariation} title="Back to the game (Esc)">
+              ↩ Back to the game
+            </button>
+          </div>
+        )}
+        <MoveList
+          plies={game.plies}
+          marks={annotations.marks}
+          currentPly={view.inVariation ? null : ply}
+          onSelect={goTo}
+          variation={view.variation}
+          onSelectVariation={viewVariation}
+        />
         <nav className={styles.controls} aria-label="Move navigation">
           <button type="button" onClick={() => goTo(0)} title="Start (↑ / Home)">⏮</button>
-          <button type="button" onClick={() => goTo(ply - 1)} title="Previous (←)">◀</button>
-          <button type="button" onClick={() => goTo(ply + 1)} title="Next (→)">▶</button>
+          <button type="button" onClick={() => step(-1)} title="Previous (←)">◀</button>
+          <button type="button" onClick={() => step(1)} title="Next (→)">▶</button>
           <button type="button" onClick={() => goTo(game.plies.length)} title="End (↓ / End)">⏭</button>
           <button type="button" onClick={flipBoard} title="Flip the board (F)" aria-label="Flip the board">⇅</button>
         </nav>

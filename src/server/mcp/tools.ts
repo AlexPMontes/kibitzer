@@ -96,6 +96,7 @@ export function createChessMcpServer(handlers: ChessToolHandlers): McpServer {
         "list: a better move and what follows, or how a mistake gets punished. from_ply works like ply in " +
         "evaluate_position: the line starts from the position after that ply. To show an alternative to " +
         "the move played at ply N, use from_ply N-1; to show what punishes the move at ply N, use from_ply N. " +
+        "Its first move must differ from the game's move there: show game moves with go_to_move. " +
         "Pass the moves of a line evaluate_position gave you (move numbers are ignored). The board animates " +
         "the line and stops at its last move; arrows drawn next go on that position. The user can step " +
         "through it and go back to the game. Illegal moves are rejected and nothing is shown.",

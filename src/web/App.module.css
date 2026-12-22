@@ -67,6 +67,41 @@
   flex: 1;
 }
 
+/* Shown while the board is in a variation: where it branches off, and the way back. */
+.variationBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.4rem 0.35rem 0.75rem;
+  border-top: 1px solid var(--border);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 0.85rem;
+}
+
+.variationLabel {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.variationBar button {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.variationBar button:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
 .controls {
   display: grid;
   grid-template-columns: repeat(5, 1fr);

@@ -230,3 +230,26 @@ move (42...Rxd6).
 - Checked in the browser with copies of the author's two games (one flipped to Black), at
   1280×800 and 1100×680, with the analysis filling in live.
 - `KIBITZER_WEB_PORT` (default 5173) runs a second dev copy next to another one.
+
+## Step 8: `show_variation` (2026-12-22)
+
+- New tool `show_variation(from_ply, moves)`, with the same position convention as
+  `evaluate_position`: an alternative to the move at ply N starts from ply N-1. The server plays
+  every move (SAN or UCI; move numbers such as "14." are ignored, so a line from
+  `evaluate_position` can be passed as it is) and rejects illegal lines, lines over 16 plies, and
+  lines whose first move is the game's own move (those are game moves: `go_to_move`).
+- The board state keeps the last variation and how many of its moves are shown. Claude's other
+  tools see it: `get_current_position` and the board line of each message describe it, and
+  `evaluate_position` without arguments evaluates the variation position. `go_to_move` and any
+  navigation in the game leave it; it stays listed so it can be opened again.
+- In the browser the variation is listed in parentheses under the move it replaces, with
+  clickable moves. A new one plays move by move (700 ms) and Claude's arrows appear at its end.
+  ←/→ step through it, ← from its first move or Esc or "↩ Back to the game" go back to where it
+  branches. The chat chip "▶ Variation 13...Nd4 14.c3 …" plays it again. The bar stays pending in
+  variations (evaluating them is step 9), and the chat header says "variation 16...Bb6".
+- Real Sonnet run on the author's game ("why was 13...Na5 a blunder? show me what I should have
+  played and how I get punished"): the first run showed 14.b4, the move actually played, as a
+  "variation" and only offered the better move. After rejecting game moves and telling Claude to
+  show lines instead of offering them, the rerun (11 s, 4 tool calls) showed 13...Nd4 14.c3 Nxf3+
+  15.gxf3 c6 16.Bb3 Bb6, Stockfish's line. Its explanation still invents a detail ("Nd4 attacks
+  the bishop on d5"), the known gap that board facts in the tools should close.

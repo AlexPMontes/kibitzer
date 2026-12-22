@@ -3,7 +3,9 @@ import Markdown, { type Components } from "react-markdown";
 import { isChatBusy, type ChatMessage, type ToolPart } from "../../shared/chat.ts";
 import { moveLabel, playerName, type Game } from "../../shared/game.ts";
 import { MOVE_LINK_PREFIX, moveMarkersToMarkdown } from "../../shared/moveLinks.ts";
+import { playVariation, variationText } from "../../shared/variation.ts";
 import { CHAT_MODELS, type ChatModel } from "../../shared/protocol.ts";
+import { useBoardView } from "../board/useBoardView.ts";
 import { useAppStore } from "../store.ts";
 import styles from "./Chat.module.css";
 
@@ -26,6 +28,15 @@ function toolLabel(game: Game, part: ToolPart): string {
   switch (part.name) {
     case "go_to_move":
       return typeof input.ply === "number" ? `Board → ${plyLabel(game, input.ply)}` : "Board → move";
+    case "show_variation": {
+      const variation = variationInput(part);
+      if (!variation) return "Variation";
+      try {
+        return `Variation ${variationText(playVariation(game, variation.fromPly, variation.moves))}`;
+      } catch {
+        return `Variation ${variation.moves.join(" ")}`;
+      }
+    }
     case "draw_arrows": {
       const arrows = Array.isArray(input.arrows) ? (input.arrows as { from?: unknown; to?: unknown }[]) : [];
       const list = arrows.map((arrow) => `${String(arrow.from)}→${String(arrow.to)}`).join(", ");
@@ -56,6 +67,15 @@ function toolLabel(game: Game, part: ToolPart): string {
     default:
       return part.input == null ? part.name : `${part.name} ${JSON.stringify(part.input)}`;
   }
+}
+
+/** The line Claude asked show_variation to play, if its input has the right shape. */
+function variationInput(part: ToolPart): { fromPly: number; moves: string[] } | null {
+  const input = (part.input ?? {}) as Record<string, unknown>;
+  const moves = input.moves;
+  if (typeof input.from_ply !== "number" || !Array.isArray(moves)) return null;
+  if (!moves.every((move): move is string => typeof move === "string")) return null;
+  return { fromPly: input.from_ply, moves };
 }
 
 const TOOL_STATE_ICON: Record<ToolPart["state"], string> = { running: "…", done: "✓", error: "✕" };
@@ -128,6 +148,21 @@ function Message({ game, message, components }: MessageProps) {
               </Markdown>
             </div>
           )
+        ) : part.name === "show_variation" && part.state === "done" && variationInput(part) ? (
+          // A variation Claude showed can be played again on the board.
+          <button
+            key={part.toolUseId}
+            type="button"
+            className={`${styles.tool} ${styles.done} ${styles.replay}`}
+            onClick={() => {
+              const variation = variationInput(part)!;
+              useAppStore.getState().showVariation(variation.fromPly, variation.moves);
+            }}
+            title="Show this variation on the board"
+          >
+            <span className={styles.toolIcon}>▶</span>
+            {toolLabel(game, part)}
+          </button>
         ) : (
           <div key={part.toolUseId} className={`${styles.tool} ${styles[part.state]}`}>
             <span className={styles.toolIcon}>{TOOL_STATE_ICON[part.state]}</span>
@@ -148,7 +183,9 @@ export function Chat({ game }: { game: Game }) {
   const chat = useAppStore((state) => state.chat);
   const notice = useAppStore((state) => state.chatNotice);
   const status = useAppStore((state) => state.status);
-  const ply = useAppStore((state) => state.board.ply);
+  const view = useBoardView(game);
+  // In a variation no game move is the current one.
+  const ply = view.inVariation ? -1 : view.ply;
   const sendChat = useAppStore((state) => state.sendChat);
   const cancelChat = useAppStore((state) => state.cancelChat);
   const navigate = useAppStore((state) => state.navigate);
@@ -190,7 +227,8 @@ export function Chat({ game }: { game: Game }) {
       <header className={styles.header}>
         <span className={styles.connection} data-status={status} />
         <span className={styles.context}>
-          <strong>Claude Code</strong> · viewing {white} vs {black} · {plyLabel(game, ply)}
+          <strong>Claude Code</strong> · viewing {white} vs {black} ·{" "}
+          {view.inVariation && view.move ? `variation ${moveLabel(view.move)}` : plyLabel(game, view.ply)}
         </span>
         <div
           className={styles.models}

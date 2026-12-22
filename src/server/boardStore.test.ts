@@ -40,13 +40,16 @@ describe("BoardStore variations", () => {
     expect(() => store.showVariation(0, ["e4", "e4"], null)).toThrow(/Move 2 of the variation, "e4"/);
     expect(() => store.showVariation(0, [], null)).toThrow(/at least one move/);
     expect(() => store.showVariation(-1, ["e4"], null)).toThrow(RangeError);
+    expect(() => store.showVariation(0, ["e2e4", "d5"], null)).toThrow(
+      /1\.e4 is the move played in the game \(ply 1\)/,
+    );
     expect(store.state).toMatchObject({ variation: null, version: 0 });
   });
 
   it("accepts UCI moves", () => {
     const store = board();
-    store.showVariation(0, ["e2e4", "e7e5"], null);
-    expect(store.state.variation?.moves).toEqual(["e4", "e5"]);
+    store.showVariation(0, ["d2d4", "d7d5"], null);
+    expect(store.state.variation?.moves).toEqual(["d4", "d5"]);
     store.showVariation(32, ["c1b1"], null);
     expect(store.view.move).toMatchObject({ san: "Kb1", ply: 33, moveNumber: 17 });
   });

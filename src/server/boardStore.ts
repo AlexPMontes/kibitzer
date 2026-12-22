@@ -1,6 +1,6 @@
-import { clampPly, fenAtPly, type Game, type GamePly } from "../shared/game.ts";
+import { clampPly, fenAtPly, moveLabel, type Game, type GamePly } from "../shared/game.ts";
 import type { Arrow, BoardOrigin, BoardState } from "../shared/protocol.ts";
-import { playVariation } from "../shared/variation.ts";
+import { playVariation, VariationError } from "../shared/variation.ts";
 
 export type BoardListener = (state: BoardState, origin: BoardOrigin | null) => void;
 
@@ -58,6 +58,14 @@ export class BoardStore {
       throw new RangeError(`from_ply must be between 0 and ${this.game.plies.length}.`);
     }
     const played = playVariation(this.game, fromPly, moves);
+    const gameMove = this.game.plies[fromPly];
+    if (gameMove && played[0]!.uci === gameMove.uci) {
+      throw new VariationError(
+        `${moveLabel(gameMove)} is the move played in the game (ply ${gameMove.ply}), not a variation. ` +
+          "Show game moves with go_to_move; a variation must start with a move the game did not play " +
+          `(start it later, from_ply ${gameMove.ply} or after, if it begins with game moves).`,
+      );
+    }
     this.#variationMoves = played;
     const id = (this.#state.variation?.id ?? 0) + 1;
     return this.#update(
