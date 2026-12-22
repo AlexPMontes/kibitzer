@@ -12,6 +12,7 @@
  *
  *   npm run measure                  # sonnet and opus
  *   KZ_MODELS=sonnet npm run measure
+ *   KZ_STEPS=1 KZ_RUNS=3 npm run measure   # only the first message (the summary), three times
  */
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -195,7 +196,7 @@ async function measureModel(model: ChatModel): Promise<Row[]> {
     await server.analysis.finished();
     for (const move of server.board.game.plies) known.add(normalizeSan(move.san));
 
-    for (const [index, step] of STEPS.entries()) {
+    for (const [index, step] of STEPS.slice(0, STEP_COUNT).entries()) {
       step.before?.(server);
       turn = newTurnLog();
       const asked = performance.now();
@@ -261,8 +262,10 @@ async function measureModel(model: ChatModel): Promise<Row[]> {
   return rows;
 }
 
+const STEP_COUNT = Number(process.env.KZ_STEPS ?? STEPS.length);
+const RUNS = Number(process.env.KZ_RUNS ?? 1);
 const models = (process.env.KZ_MODELS ?? "sonnet,opus").split(",").map((model) => ChatModel.parse(model.trim()));
-for (const model of models) {
+for (const model of models.flatMap((model) => Array<ChatModel>(RUNS).fill(model))) {
   const rows = await measureModel(model);
   console.log(`\n### ${model}\n`);
   console.log(
