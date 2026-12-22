@@ -1,1 +1,4 @@
+* text=auto eol=lf
+# Third-party files, exactly as they came.
+vendor/** -text
 *.wasm binary

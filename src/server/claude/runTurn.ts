@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import { findClaude } from "./findClaude.ts";
 import { parseStreamLine, type ClaudeStreamEvent } from "./stream.ts";
 
 export interface RunTurnOptions {
@@ -26,10 +27,12 @@ const FORCE_KILL_AFTER_MS = 1_000;
 /** Runs one headless Claude Code turn and streams its parsed events. */
 export function runClaudeTurn(options: RunTurnOptions): Promise<RunTurnResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn(options.executable ?? "claude", options.args, {
+    const claude = options.executable ? { file: options.executable, args: [] } : findClaude(options.env);
+    const child = spawn(claude.file, [...claude.args, ...options.args], {
       cwd: options.cwd,
       ...(options.env === undefined ? {} : { env: options.env }),
       stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
     });
 
     let stderr = "";

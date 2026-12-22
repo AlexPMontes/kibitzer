@@ -2,6 +2,23 @@
   "name": "kibitzer",
   "version": "0.1.0",
   "description": "Open source chess coach: review your games with Stockfish and the Claude you already pay for.",
+  "keywords": [
+    "chess",
+    "chess-coach",
+    "chess-analysis",
+    "chess.com",
+    "stockfish",
+    "claude",
+    "claude-code",
+    "mcp"
+  ],
+  "homepage": "https://github.com/apmontes/kibitzer#readme",
+  "bugs": "https://github.com/apmontes/kibitzer/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/apmontes/kibitzer.git"
+  },
+  "author": "apmontes (https://github.com/apmontes)",
   "license": "GPL-3.0-or-later",
   "private": true,
   "type": "module",

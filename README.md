@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/logo.svg" width="112" alt="">
+<img src="https://raw.githubusercontent.com/apmontes/kibitzer/main/assets/logo.svg" width="112" alt="">
 
 # Kibitzer
 
@@ -8,7 +8,7 @@
 
 </div>
 
-![A game in Kibitzer: the board with the blunder marked and the better move drawn, the moves, and Claude explaining it](docs/images/analysis.png)
+![A game in Kibitzer: the board with the blunder marked and the better move drawn, the moves, and Claude explaining it](https://raw.githubusercontent.com/apmontes/kibitzer/main/docs/images/analysis.png)
 
 Kibitzer is an open source chess coach that runs on your computer. Stockfish analyses your games,
 and the Claude you already pay for explains them. No API key, no credits, no other subscription.
@@ -21,7 +21,7 @@ and the Claude you already pay for explains them. No API key, no credits, no oth
 - **Try your own ideas.** Move the pieces, see the evaluation, ask about the position in front of you.
 - **Your chess.com games, with just your username.** From lichess or anywhere else, paste the PGN.
 
-![Your games: the last one as it was left on the board, and the list from chess.com](docs/images/games.png)
+![Your games: the last one as it was left on the board, and the list from chess.com](https://raw.githubusercontent.com/apmontes/kibitzer/main/docs/images/games.png)
 
 ## Install
 
@@ -74,7 +74,7 @@ npm run typecheck
 
 `npm run e2e:package` packs Kibitzer, installs it in an empty folder and tries it as a new user
 would. The server (`src/server`) runs Stockfish and Claude Code and gives Claude the board through
-MCP; the web app is in `src/web`. The landing page is in `site` (`npm run dev:site`). Plans and results of each phase are in [docs](docs).
+MCP; the web app is in `src/web`. The landing page is in `site` (`npm run dev:site`). Plans and results of each phase are in [docs](https://github.com/apmontes/kibitzer/tree/main/docs).
 
 ## License
 

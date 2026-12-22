@@ -3,7 +3,7 @@
  * uses it as a new user without Claude logged in: page, game analysis, second start and Ctrl+C.
  * Run: npm run e2e:package
  */
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess, type ExecFileSyncOptions } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,7 +16,17 @@ const app = join(dir, "app");
 mkdirSync(home);
 mkdirSync(app);
 // Only what a new user's terminal has: no Kibitzer or Claude settings of this one.
-const env = { HOME: home, PATH: process.env.PATH ?? "", npm_config_cache: join(dir, "npm-cache") };
+const WINDOWS = process.platform === "win32";
+const keep = WINDOWS ? ["SystemRoot", "ComSpec", "PATHEXT", "TEMP", "TMP"] : [];
+const env: NodeJS.ProcessEnv = {
+  ...Object.fromEntries(keep.map((name) => [name, process.env[name]])),
+  HOME: home,
+  USERPROFILE: home,
+  APPDATA: join(home, "AppData/Roaming"),
+  LOCALAPPDATA: join(home, "AppData/Local"),
+  PATH: process.env.PATH ?? "",
+  npm_config_cache: join(dir, "npm-cache"),
+};
 const PORT = "4968";
 const PGN = '[White "Ann"]\n[Black "Bob"]\n[Result "1-0"]\n\n1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0';
 
@@ -25,9 +35,28 @@ function check(what: string, ok: boolean, detail = ""): void {
   if (!ok) throw new Error(`failed: ${what}`);
 }
 
+/** Runs npm through Node: on Windows `npm` is a .cmd file, which cannot be started directly. */
+function npm(args: string[], options: ExecFileSyncOptions): string {
+  const script = process.env.npm_execpath;
+  if (!script) throw new Error("Run this with: npm run e2e:package");
+  return String(execFileSync(process.execPath, [script, ...args], options) ?? "");
+}
+
+function childrenOf(pid: number): number[] {
+  const list = WINDOWS
+    ? execFileSync(
+        "powershell.exe",
+        ["-NoProfile", "-Command", `(Get-CimInstance Win32_Process -Filter "ParentProcessId=${pid}").ProcessId`],
+        { encoding: "utf8" },
+      )
+    : execFileSync("pgrep", ["-P", String(pid)], { encoding: "utf8" });
+  return list.split(/\s+/).filter(Boolean).map(Number);
+}
+
 function start(...args: string[]): { child: ChildProcess; output: () => string; exited: Promise<number | null> } {
   // The installed file itself, not through npx: signals must reach Kibitzer's own process.
-  const child = spawn(join(app, "node_modules/.bin/kibitzer"), ["--no-open", ...args], { cwd: app, env });
+  const script = join(app, "node_modules/kibitzer/bin/kibitzer.js");
+  const child = spawn(process.execPath, [script, "--no-open", ...args], { cwd: app, env });
   let text = "";
   child.stdout.on("data", (chunk) => (text += chunk));
   child.stderr.on("data", (chunk) => (text += chunk));
@@ -44,13 +73,13 @@ async function until(what: string, test: () => boolean, ms: number): Promise<voi
 
 let first: ReturnType<typeof start> | null = null;
 try {
-  execFileSync("npm", ["pack", "--pack-destination", dir], { stdio: ["ignore", "ignore", "inherit"] });
+  npm(["pack", "--pack-destination", dir], { stdio: ["ignore", "ignore", "inherit"] });
   const tarball = readdirSync(dir).find((name) => name.endsWith(".tgz"))!;
-  execFileSync("npm", ["init", "-y"], { cwd: app, env, stdio: "ignore" });
-  execFileSync("npm", ["install", "--no-audit", "--no-fund", join(dir, tarball)], { cwd: app, env, stdio: "ignore" });
+  npm(["init", "-y"], { cwd: app, env, stdio: "ignore" });
+  npm(["install", "--no-audit", "--no-fund", join(dir, tarball)], { cwd: app, env, stdio: "ignore" });
   const installed = readdirSync(join(app, "node_modules")).filter((name) => !name.startsWith("."));
   check("installs nothing but Kibitzer", installed.join() === "kibitzer", installed.join());
-  const help = execFileSync("npx", ["kibitzer", "--help"], { cwd: app, env, encoding: "utf8" });
+  const help = npm(["exec", "--", "kibitzer", "--help"], { cwd: app, env });
   check("npx finds the command", help.includes("Usage: kibitzer"));
 
   const startedAt = Date.now();
@@ -102,14 +131,15 @@ try {
     (await second.exited) === 0 && second.output().includes(`already running at ${url}`),
   );
 
-  const children = execFileSync("pgrep", ["-P", String(first.child.pid)], { encoding: "utf8" })
-    .trim()
-    .split("\n");
+  const children = childrenOf(first.child.pid!);
   first.child.kill("SIGINT");
-  check("closes with Ctrl+C", (await first.exited) === 0);
-  const isAlive = (pid: string) => {
+  const exitCode = await first.exited;
+  // Windows has no signals: there this ends Kibitzer at once, like closing its window.
+  if (WINDOWS) console.log("- Ctrl+C is not tried on Windows");
+  else check("closes with Ctrl+C", exitCode === 0);
+  const isAlive = (pid: number) => {
     try {
-      process.kill(Number(pid), 0);
+      process.kill(pid, 0);
       return true;
     } catch {
       return false;
@@ -122,5 +152,5 @@ try {
 } finally {
   if (first) console.log(first.output());
   first?.child.kill("SIGKILL");
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }

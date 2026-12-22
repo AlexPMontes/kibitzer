@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { findClaude } from "../claude/findClaude.ts";
 
 export interface ClaudeStatus {
   /**
@@ -21,9 +22,15 @@ const TIMEOUT_MS = 5_000;
 const runClaudeCommand: RunClaudeCommand = (args, env) =>
   new Promise((resolve) => {
     // `auth status` exits with 1 when logged out, and still prints its answer.
-    execFile("claude", args, { env, timeout: TIMEOUT_MS }, (error, stdout) => {
-      resolve(error?.code === "ENOENT" ? null : stdout);
-    });
+    const claude = findClaude(env);
+    execFile(
+      claude.file,
+      [...claude.args, ...args],
+      { env, timeout: TIMEOUT_MS, windowsHide: true },
+      (error, stdout) => {
+        resolve(error?.code === "ENOENT" ? null : stdout);
+      },
+    );
   });
 
 function isLoggedIn(status: string | null): boolean | null {

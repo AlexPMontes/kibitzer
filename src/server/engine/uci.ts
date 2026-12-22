@@ -89,8 +89,8 @@ export class UciEngine {
   /** Starts an engine. `path` is a stockfish.js file (run with Node) or a native binary. */
   static async start(path: string, options: { readonly hashMb: number }): Promise<UciEngine> {
     const child = path.endsWith(".js")
-      ? spawn(process.execPath, [path], { stdio: "pipe" })
-      : spawn(path, [], { stdio: "pipe" });
+      ? spawn(process.execPath, [path], { stdio: "pipe", windowsHide: true })
+      : spawn(path, [], { stdio: "pipe", windowsHide: true });
     const engine = new UciEngine(child);
     engine.#send("uci");
     await engine.#waitFor((line) => line === "uciok");
