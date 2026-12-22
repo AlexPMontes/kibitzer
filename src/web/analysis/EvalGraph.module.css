@@ -1,7 +1,9 @@
 .graph {
   position: relative;
   flex: none;
-  background: #403d39;
+  margin-bottom: 0.7rem;
+  border-radius: var(--radius);
+  background: var(--raised);
   cursor: pointer;
   touch-action: none;
   user-select: none;
@@ -9,11 +11,12 @@
 
 .graph svg {
   display: block;
+  border-radius: inherit;
 }
 
 .area {
-  fill: #e8e6e3;
-  opacity: 0.85;
+  fill: #d4d4d8;
+  opacity: 0.9;
 }
 
 .middle {
@@ -33,7 +36,7 @@
 }
 
 .dot {
-  stroke: #262421;
+  stroke: #0b0b0d;
   stroke-width: 1;
 }
 
@@ -42,8 +45,8 @@
   top: 0.25rem;
   transform: translateX(-50%);
   padding: 0.1rem 0.4rem;
-  border-radius: 3px;
-  background: rgba(22, 21, 18, 0.9);
+  border-radius: 5px;
+  background: rgb(11 11 13 / 92%);
   color: var(--text);
   font-size: 0.75rem;
   white-space: pre;

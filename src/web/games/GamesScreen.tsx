@@ -1,6 +1,8 @@
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { MAX_PGN_MESSAGE_LENGTH, type GameSummary } from "../../shared/protocol.ts";
 import { useAppStore } from "../store.ts";
+import { Icon } from "../ui/Icon.tsx";
+import { Brand } from "../ui/Brand.tsx";
 import { ChessComSection } from "./ChessComSection.tsx";
 import { ReviewMark } from "./ReviewMark.tsx";
 import { otherGames } from "./reviewView.ts";
@@ -48,7 +50,9 @@ export function GamesScreen() {
   return (
     <main className={styles.screen}>
       <header className={styles.top}>
-        <h1 className={styles.title}>Kibitzer</h1>
+        <h1 className={styles.title}>
+          <Brand />
+        </h1>
         {activeId !== null && (
           <button type="button" className={styles.back} onClick={() => showScreen("analysis")}>
             Back to the board →
@@ -97,7 +101,7 @@ export function GamesScreen() {
         </form>
       ) : (
         <button type="button" className={styles.pasteButton} onClick={() => setPasteOpen(true)}>
-          Paste a game (PGN)
+          <Icon name="plus" size={14} /> Paste a game (PGN)
         </button>
       )}
 

@@ -21,7 +21,7 @@ import { createBoardToolHandlers } from "./boardTools.ts";
 import { GameAnalysis, loadPositions } from "./analysis/gameAnalysis.ts";
 import { ChessComClient, ChessComError, type ApiGame } from "./chesscom/client.ts";
 import { ViewEvaluator } from "./analysis/viewEvaluator.ts";
-import { SUMMARY_REQUEST_TEXT, summaryInstruction } from "./claude/summary.ts";
+import { SUMMARY_REQUEST_TEXT, suggestionInstruction, summaryInstruction } from "./claude/summary.ts";
 import { EVALUATE_NODES } from "./engine/evaluate.ts";
 import { DEFAULT_HASH_MB, DEFAULT_POOL_SIZE, EnginePool } from "./engine/pool.ts";
 import { ChatLog } from "./chatLog.ts";
@@ -420,7 +420,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
           }
           break;
         case "chat.send": {
-          const rejection = active.room.send(message.text);
+          const { text, language } = message;
+          const rejection = active.room.send(
+            text,
+            language === undefined ? undefined : suggestionInstruction(text, language),
+          );
           if (rejection) send(socket, { type: "chat.rejected", reason: rejection });
           break;
         }

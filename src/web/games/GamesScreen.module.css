@@ -1,156 +1,170 @@
 .screen {
-  max-width: 640px;
+  max-width: 44rem;
   margin: 0 auto;
-  padding: 2.5rem 1rem 4rem;
+  padding: 0 1.25rem 4rem;
 }
 
 .top {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  margin-bottom: 1.5rem;
+  height: 3.2rem;
+  margin-bottom: 2rem;
 }
 
 .title {
   margin: 0;
-  font-size: 1.6rem;
+  font-size: 1rem;
   font-weight: 600;
-  letter-spacing: 0.01em;
 }
 
 .back {
+  padding: 0.3rem 0.6rem;
   border: 0;
+  border-radius: 6px;
   background: none;
   color: var(--text-muted);
-  font: inherit;
+  font-size: 0.93rem;
   cursor: pointer;
 }
 
-.back:hover {
+.back:hover:not(:disabled) {
+  background: var(--hover);
   color: var(--text);
+}
+
+.back:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .paste {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
-  padding: 1rem;
-  background: var(--surface-1);
-  border-radius: 6px;
+  gap: 0.7rem;
 }
 
 .label {
+  font-size: 1.25rem;
   font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.textarea,
+.input {
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
 }
 
 .textarea {
   resize: vertical;
   min-height: 8rem;
-  padding: 0.7rem;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--bg);
-  color: var(--text);
-  font:
-    0.85rem/1.45 ui-monospace,
-    "SF Mono",
-    Menlo,
-    monospace;
+  padding: 0.8rem;
+  font: 0.87rem/1.5 var(--mono);
 }
 
-.textarea:focus {
+.input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.6rem 0.9rem;
+  font: inherit;
+}
+
+.textarea:focus,
+.input:focus {
   outline: none;
   border-color: var(--accent);
 }
 
 .hint {
   margin: 0;
-  color: var(--text-muted);
-  font-size: 0.85rem;
+  color: var(--text-faint);
+  font-size: 0.87rem;
 }
 
 .error {
   margin: 0;
-  padding: 0.5rem 0.7rem;
-  border-left: 3px solid #c0504d;
-  background: rgba(192, 80, 77, 0.12);
-  font-size: 0.9rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--radius);
+  background: rgb(248 113 113 / 11%);
+  color: #fca5a5;
+  font-size: 0.93rem;
 }
 
 .formButtons {
   display: flex;
   justify-content: flex-end;
-  gap: 1rem;
+  gap: 0.6rem;
 }
 
 .pasteButton {
-  width: 100%;
-  padding: 0.7rem 1rem;
-  border: 1px dashed var(--border);
-  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   background: none;
   color: var(--text-muted);
-  font: inherit;
+  font-size: 0.93rem;
   cursor: pointer;
 }
 
 .pasteButton:hover {
-  background: var(--surface-1);
+  border-color: var(--border-strong);
+  background: var(--hover);
   color: var(--text);
 }
 
 .analyse {
-  padding: 0.55rem 1.4rem;
+  padding: 0.55rem 1.2rem;
   border: 0;
-  border-radius: 4px;
+  border-radius: 10px;
   background: var(--accent);
   color: var(--accent-text);
-  font: inherit;
-  font-weight: 600;
+  font-weight: 550;
   cursor: pointer;
 }
 
+.analyse:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
 .analyse:disabled {
-  opacity: 0.45;
+  background: var(--selected);
+  color: var(--text-faint);
   cursor: default;
 }
 
 .recent {
-  margin-top: 2rem;
+  margin-top: 2.2rem;
 }
 
 .subtitle {
-  margin: 0 0 0.6rem;
-  color: var(--text-muted);
-  font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  margin: 0 0 0.4rem;
+  color: var(--text-faint);
+  font-size: 0.87rem;
+  font-weight: 500;
 }
 
+/* Rows reach a little outside the column, so their text lines up with everything else. */
 .list {
-  margin: 0;
+  margin: 0 -0.8rem;
   padding: 0;
   list-style: none;
-  background: var(--surface-1);
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.list li + li {
-  border-top: 1px solid var(--border);
 }
 
 .game {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 0.15rem 1rem;
+  gap: 0.05rem 1rem;
   width: 100%;
-  padding: 0.7rem 1rem;
+  padding: 0.6rem 0.8rem;
   border: 0;
+  border-radius: 10px;
   background: none;
-  color: var(--text);
-  font: inherit;
   text-align: left;
   cursor: pointer;
 }
@@ -163,52 +177,53 @@
   cursor: default;
 }
 
-.current {
-  box-shadow: inset 3px 0 0 var(--accent);
+.current,
+.current:hover:not(:disabled) {
+  background: var(--selected);
 }
 
 .players {
-  font-weight: 600;
+  font-weight: 550;
 }
 
 .vs {
-  color: var(--text-muted);
+  color: var(--text-faint);
   font-weight: 400;
 }
 
 .tag {
   margin-left: 0.5rem;
-  padding: 0.05rem 0.4rem;
-  border-radius: 3px;
-  background: var(--surface-2);
-  color: var(--text-muted);
-  font-size: 0.75rem;
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-faint);
+  font-size: 0.8rem;
   font-weight: 400;
 }
 
 .result {
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
-.details {
-  color: var(--text-muted);
-  font-size: 0.85rem;
+.details,
+.review {
+  color: var(--text-faint);
+  font-size: 0.87rem;
 }
 
 .review {
-  color: var(--text-muted);
-  font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
 .mistake {
-  color: #e69f00;
+  color: #f0a92e;
 }
 
 .blunder {
-  color: #e0655f;
+  color: #f0605d;
 }
 
 .error + .chessCom {
@@ -224,7 +239,7 @@
 
 /* The page stays short: the games scroll, the other ways to open one are still in reach. */
 .chessCom .list {
-  max-height: 26rem;
+  max-height: max(24rem, calc(100vh - 24rem));
   overflow-y: auto;
 }
 
@@ -239,8 +254,8 @@
   place-items: center;
   width: 2.75rem;
   height: 2.75rem;
-  border-radius: 4px;
-  background: var(--surface-2);
+  border-radius: 10px;
+  background: var(--raised);
   color: var(--text-muted);
   font-weight: 600;
   object-fit: cover;
@@ -252,11 +267,12 @@
   flex-direction: column;
   min-width: 0;
   font-weight: 600;
+  line-height: 1.35;
 }
 
 .site {
-  color: var(--text-muted);
-  font-size: 0.8rem;
+  color: var(--text-faint);
+  font-size: 0.87rem;
   font-weight: 400;
 }
 
@@ -265,60 +281,44 @@
   gap: 0.6rem;
 }
 
-.input {
-  flex: 1;
-  min-width: 0;
-  padding: 0.55rem 0.7rem;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-}
-
-.input:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
 .side {
   display: inline-block;
-  width: 0.75rem;
-  height: 0.75rem;
+  width: 0.65rem;
+  height: 0.65rem;
   margin-right: 0.55rem;
-  border: 1px solid var(--text-muted);
-  border-radius: 2px;
+  border: 1px solid var(--text-faint);
+  border-radius: 50%;
 }
 
 .white {
-  background: #f0f0f0;
+  background: #ededf0;
 }
 
 .black {
-  background: #111;
+  background: #0b0b0d;
 }
 
 .win {
-  color: #81b64c;
+  color: var(--good);
 }
 
 .loss {
-  color: #e0655f;
+  color: var(--bad);
 }
 
 .more {
   align-self: center;
-  padding: 0.45rem 1.2rem;
+  padding: 0.4rem 1rem;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius);
   background: none;
-  color: var(--text);
-  font: inherit;
+  color: var(--text-muted);
   cursor: pointer;
 }
 
 .more:hover:not(:disabled) {
   background: var(--hover);
+  color: var(--text);
 }
 
 .more:disabled {

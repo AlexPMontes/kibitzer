@@ -88,6 +88,8 @@ interface AppState {
   /** Advances the playback of a new variation by one move. */
   tickPlayback(): void;
   sendChat(text: string): boolean;
+  /** Sends a suggested question, to be answered in the user's language. */
+  askSuggested(question: string): void;
   cancelChat(): void;
   /** Asks Claude for a summary of the game (once the analysis is done), in the browser's language. */
   summarize(): void;
@@ -110,6 +112,8 @@ let socket: WebSocket | null = null;
 function sendMessage(message: ClientMessage): void {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
 }
+
+const browserLanguage = () => navigator.language.slice(0, 35) || "en";
 
 export const useAppStore = create<AppState>()((set, get) => ({
   status: "connecting",
@@ -182,10 +186,15 @@ export const useAppStore = create<AppState>()((set, get) => ({
     sendMessage({ type: "chat.send", text: trimmed });
     return true;
   },
+  askSuggested(question) {
+    if (get().status !== "open") return;
+    set({ chatNotice: null });
+    sendMessage({ type: "chat.send", text: question, language: browserLanguage() });
+  },
   summarize() {
     if (get().status !== "open") return;
     set({ chatNotice: null });
-    sendMessage({ type: "chat.summarize", language: navigator.language.slice(0, 35) || "en" });
+    sendMessage({ type: "chat.summarize", language: browserLanguage() });
   },
   cancelChat() {
     sendMessage({ type: "chat.cancel" });

@@ -115,3 +115,20 @@ away with the move that gave it back, and blamed a move for a pawn that was alre
 data says which player each mistake helped and which weaknesses were there before the move. The
 summary also looks for a cause the mistakes share, ends with one lesson, and keeps the English piece
 letters. Four real summaries (two games, Sonnet, 11-12 s each) had neither mistake.
+
+## Step 4: the interface
+
+- A move Claude recommends that was not played is a link too (`[[alt ply: move]]`): the board shows
+  it with its continuation, and the move list says what it replaces.
+- A mistake shows on the board: its mark on the piece, and an arrow with the better move.
+- A pawn that reaches the last rank asks for the piece.
+- The chat opens with the result and the moves that decided the game, from Stockfish alone, so it
+  is there without waiting for Claude or having it installed. Below, questions to ask with a click;
+  Claude answers them in the browser's language.
+- New look: one near-black background, thin lines, one accent colour, a slate board. The moves have
+  their own column between board and chat. What Claude did on the board is one quiet line.
+- Left out: the final logo, themes, mobile, sounds.
+
+Looked at in a browser with invented games: a suggested question answered by real Claude (in
+English), a recommended move opened from the answer, promotion, and the games screen without a
+username.

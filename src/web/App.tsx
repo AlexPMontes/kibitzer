@@ -1,7 +1,7 @@
 import { Chess } from "chess.js";
 import { useEffect, useMemo } from "react";
 import { clocksAt } from "../shared/clock.ts";
-import { fenAtPly, moveLabel, type Color, type Game } from "../shared/game.ts";
+import { fenAtPly, moveLabel, playerName, type Color, type Game } from "../shared/game.ts";
 import { EvalBar } from "./analysis/EvalBar.tsx";
 import { EvalGraph } from "./analysis/EvalGraph.tsx";
 import { JUDGEMENT_COLOR } from "./analysis/evalView.ts";
@@ -13,6 +13,8 @@ import { useBoardView, useVariationPlayback } from "./board/useBoardView.ts";
 import { Chat } from "./chat/Chat.tsx";
 import { GamesScreen } from "./games/GamesScreen.tsx";
 import { useAppStore, type ConnectionStatus } from "./store.ts";
+import { Brand } from "./ui/Brand.tsx";
+import { Icon } from "./ui/Icon.tsx";
 import styles from "./App.module.css";
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -37,20 +39,23 @@ export function App() {
   return <AnalysisView game={game} />;
 }
 
-/** "Stockfish 23/61 · " before the game details while the game is being analysed; nothing once it is done. */
+/** How far Stockfish is, while the game is being analysed; nothing once it is done. */
 function AnalysisProgress({ done, total }: { done: number; total: number }) {
   const failed = useAppStore((state) => state.analysis?.failed ?? null);
   if (failed) {
     return (
       <span className={styles.analysis} title={failed}>
-        Stockfish stopped at {done}/{total} ·{" "}
+        Stockfish stopped at {done}/{total}
       </span>
     );
   }
   if (done === total) return null;
   return (
     <span className={styles.analysis} role="status">
-      Stockfish {done}/{total} ·{" "}
+      Stockfish {done}/{total}
+      <span className={styles.progress} aria-hidden="true">
+        <span style={{ width: `${(done / total) * 100}%` }} />
+      </span>
     </span>
   );
 }
@@ -143,82 +148,101 @@ function AnalysisView({ game }: { game: Game }) {
   const replaced = view.variation ? (game.plies[view.variation.variation.fromPly] ?? null) : null;
 
   return (
-    <div className={styles.layout}>
-      <section className={styles.boardColumn}>
-        {player(orientation === "white" ? "black" : "white")}
-        {/* Variation positions are evaluated by the server as they are shown: pending until then. */}
-        <EvalBar
-          evaluation={
-            view.inVariation && view.fen !== fenAtPly(game, ply)
-              ? (evaluations[view.fen]?.eval ?? null)
-              : (annotations.evaluations[ply] ?? null)
-          }
-          orientation={orientation}
-        />
-        <Board
-          fen={view.fen}
-          lastMove={move ? [move.from, move.to] : null}
-          orientation={orientation}
-          check={move ? /[+#]$/.test(move.san) : false}
-          badge={badge}
-          arrows={arrows}
-          moves={moves}
-          onMove={(from, to, promotion) => useAppStore.getState().playMove(`${from}${to}${promotion ?? ""}`)}
-        />
-        {player(orientation)}
-      </section>
+    <div className={styles.app}>
+      <header className={styles.topbar}>
+        <button type="button" className={styles.home} onClick={() => showScreen("games")} title="All your games">
+          <Brand />
+        </button>
+        <span className={styles.slash}>/</span>
+        <span className={styles.title}>
+          {playerName(game, "white")} vs {playerName(game, "black")}
+        </span>
+        <span className={styles.meta}>
+          {[game.headers.Date?.replace(/\.\?\?/g, ""), game.headers.Result]
+            .filter((value) => value && !/^[?.*]+$/.test(value))
+            .join(" · ")}
+        </span>
+        <AnalysisProgress done={annotations.done} total={annotations.total} />
+      </header>
+      <div className={styles.layout}>
+        <section className={styles.boardColumn}>
+          {player(orientation === "white" ? "black" : "white")}
+          {/* Variation positions are evaluated by the server as they are shown: pending until then. */}
+          <EvalBar
+            evaluation={
+              view.inVariation && view.fen !== fenAtPly(game, ply)
+                ? (evaluations[view.fen]?.eval ?? null)
+                : (annotations.evaluations[ply] ?? null)
+            }
+            orientation={orientation}
+          />
+          <Board
+            fen={view.fen}
+            lastMove={move ? [move.from, move.to] : null}
+            orientation={orientation}
+            check={move ? /[+#]$/.test(move.san) : false}
+            badge={badge}
+            arrows={arrows}
+            moves={moves}
+            onMove={(from, to, promotion) => useAppStore.getState().playMove(`${from}${to}${promotion ?? ""}`)}
+          />
+          {player(orientation)}
+        </section>
 
-      <section className={styles.sidePanel}>
-        <header className={styles.gameHeader}>
-          <button type="button" className={styles.gamesLink} onClick={() => showScreen("games")}>
-            ← Games
-          </button>
-          <div className={styles.meta}>
-            <AnalysisProgress done={annotations.done} total={annotations.total} />
-            {[game.headers.Event, game.headers.Date, game.headers.Result]
-              .filter((value) => value && !/^[?.*]+$/.test(value))
-              .join(" · ")}
-          </div>
-        </header>
-        <EvalGraph
-          game={game}
-          evaluations={annotations.evaluations}
-          marks={annotations.marks}
-          currentPly={ply}
-          onSelect={goTo}
-        />
-        {view.inVariation && view.variation && (
-          <div className={styles.variationBar} role="status">
-            <span className={styles.variationLabel}>
-              {/* Where you are in the line comes first: the rest may be cut short in a narrow column. */}
-              <span className={styles.variationStep} title="Move of the variation shown on the board">
-                {view.variation.index ?? 0}/{view.variation.moves.length}
-              </span>{" "}
-              {replaced ? `instead of ${moveLabel(replaced)}` : "after the game"}
-            </span>
-            <button type="button" onClick={leaveVariation} title="Back to the game (Esc)">
-              ↩ Game
+        <section className={styles.sidePanel}>
+          <EvalGraph
+            game={game}
+            evaluations={annotations.evaluations}
+            marks={annotations.marks}
+            currentPly={ply}
+            onSelect={goTo}
+          />
+          {view.inVariation && view.variation && (
+            <div className={styles.variationBar} role="status">
+              <span className={styles.variationLabel}>
+                {/* Where you are in the line comes first: the rest may be cut short in a narrow column. */}
+                <span className={styles.variationStep} title="Move of the variation shown on the board">
+                  {view.variation.index ?? 0}/{view.variation.moves.length}
+                </span>{" "}
+                {replaced ? `instead of ${moveLabel(replaced)}` : "after the game"}
+              </span>
+              <button type="button" onClick={leaveVariation} title="Back to the game (Esc)">
+                <Icon name="back" size={14} /> Game
+              </button>
+            </div>
+          )}
+          <MoveList
+            plies={game.plies}
+            marks={annotations.marks}
+            currentPly={view.inVariation ? null : ply}
+            onSelect={goTo}
+            variation={view.variation}
+            onSelectVariation={viewVariation}
+          />
+          <nav className={styles.controls} aria-label="Move navigation">
+            <button type="button" onClick={() => goTo(0)} title="Start (↑ / Home)" aria-label="Start">
+              <Icon name="first" />
             </button>
-          </div>
-        )}
-        <MoveList
-          plies={game.plies}
-          marks={annotations.marks}
-          currentPly={view.inVariation ? null : ply}
-          onSelect={goTo}
-          variation={view.variation}
-          onSelectVariation={viewVariation}
-        />
-        <nav className={styles.controls} aria-label="Move navigation">
-          <button type="button" onClick={() => goTo(0)} title="Start (↑ / Home)">⏮</button>
-          <button type="button" onClick={() => step(-1)} title="Previous (←)">◀</button>
-          <button type="button" onClick={() => step(1)} title="Next (→)">▶</button>
-          <button type="button" onClick={() => goTo(game.plies.length)} title="End (↓ / End)">⏭</button>
-          <button type="button" onClick={flipBoard} title="Flip the board (F)" aria-label="Flip the board">⇅</button>
-        </nav>
-      </section>
+            <button type="button" onClick={() => step(-1)} title="Previous (←)" aria-label="Previous move">
+              <Icon name="previous" />
+            </button>
+            <button type="button" onClick={() => step(1)} title="Next (→)" aria-label="Next move">
+              <Icon name="next" />
+            </button>
+            <button type="button" onClick={() => goTo(game.plies.length)} title="End (↓ / End)" aria-label="End">
+              <Icon name="last" />
+            </button>
+            <button type="button" onClick={flipBoard} title="Flip the board (F)" aria-label="Flip the board">
+              <Icon name="flip" />
+            </button>
+          </nav>
+        </section>
 
-      <Chat game={game} />
+        <Chat
+          game={game}
+          mistake={mark && move ? { label: moveLabel(move), color: move.color, judgement: mark.judgement } : null}
+        />
+      </div>
     </div>
   );
 }

@@ -1,0 +1,33 @@
+/* The board's colours, over chessground's: slate squares that sit quietly on the dark page. */
+.cg-wrap cg-board {
+  border-radius: 6px;
+  background-color: #dfe3ea;
+  background-image: conic-gradient(#7f8ca6 25%, transparent 0 50%, #7f8ca6 0 75%, transparent 0);
+  background-position: 0 0;
+  background-size: 25% 25%;
+}
+
+.cg-wrap cg-board square.last-move {
+  background-color: rgb(77 107 240 / 38%);
+}
+
+.cg-wrap cg-board square.selected {
+  background-color: rgb(77 107 240 / 60%);
+}
+
+.cg-wrap cg-board square.move-dest {
+  background: radial-gradient(rgb(20 26 48 / 38%) 21%, transparent 22%);
+}
+
+.cg-wrap cg-board square.oc.move-dest {
+  background: radial-gradient(transparent 0 79%, rgb(20 26 48 / 38%) 80%);
+}
+
+.cg-wrap cg-board square.move-dest:hover {
+  background: rgb(20 26 48 / 28%);
+}
+
+/* Coordinates take the colour of the opposite square. */
+.cg-wrap coords {
+  font-weight: 600;
+}

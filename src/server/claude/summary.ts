@@ -1,19 +1,23 @@
 import { annotateGame } from "../../shared/annotate.ts";
+import { biggestSwings } from "../../shared/brief.ts";
 import { positionFacts } from "../../shared/boardFacts.ts";
-import { JUDGEMENT_SYMBOL, winPercent } from "../../shared/classify.ts";
+import { JUDGEMENT_SYMBOL } from "../../shared/classify.ts";
 import { formatSeconds, moveClocks } from "../../shared/clock.ts";
 import { fenAtPly, moveLabel, playerName, uciToSan, type Color, type Game } from "../../shared/game.ts";
 import type { PositionAnalysis } from "../../shared/protocol.ts";
 import { errorCounts } from "../boardTools.ts";
 import { describeEvaluation, formatEvaluation, gameOverIn, numberedLine, playMoves } from "../engine/evaluate.ts";
 
+/** What Claude gets when the user clicks a suggested question, which is written in English. */
+export function suggestionInstruction(question: string, language: string): string {
+  return `${question}\n\n(The user clicked this suggested question. Answer in the language they write in or, if they have not written anything yet, in their browser's: "${language}".)`;
+}
+
 /** What the user sees in the chat when they ask for a summary. */
 export const SUMMARY_REQUEST_TEXT = "Summarize this game";
 
 /** Moments offered to Claude as candidates: it picks the 3 or 4 that decided the game. */
 const MAX_CANDIDATES = 6;
-/** Smaller swings (in winning-chance points, 0-100) are not decisive moments. */
-const MIN_SWING = 10;
 /** How many of the user's slowest moves Claude gets. */
 const SLOWEST_MOVES = 3;
 
@@ -41,36 +45,21 @@ export interface SummaryMoment {
  * player who made them, biggest first among the top ones, then listed in game order.
  */
 export function decisiveMoments(game: Game, positions: readonly (PositionAnalysis | null)[]): SummaryMoment[] {
-  const annotations = annotateGame(game, positions);
-  const moments = game.plies.flatMap((move): SummaryMoment[] => {
-    const before = positions[move.ply - 1];
-    const after = positions[move.ply];
-    if (!before || !after) return [];
-    const forMover = (percent: number) => (move.color === "white" ? percent : 100 - percent);
-    const chancesBefore = forMover(winPercent(before.eval));
-    const chancesAfter = forMover(winPercent(after.eval));
-    const swing = chancesBefore - chancesAfter;
-    if (swing < MIN_SWING) return [];
-    const note = annotations[move.ply - 1]!;
-    return [
-      {
-        ply: move.ply,
-        move: moveLabel(move),
-        color: move.color,
-        swing: Math.round(swing),
-        before: Math.round(chancesBefore),
-        after: Math.round(chancesAfter),
-        evalBefore: formatEvaluation(before.eval),
-        evalAfter: formatEvaluation(after.eval),
-        mark: note.judgement ? JUDGEMENT_SYMBOL[note.judgement] : "",
-        best: note.best ? uciToSan(fenAtPly(game, move.ply - 1), note.best) : null,
-      },
-    ];
+  return biggestSwings(game, positions, MAX_CANDIDATES).map(({ move, swing, before, after, judgement }) => {
+    const best = judgement ? positions[move.ply - 1]!.best : null;
+    return {
+      ply: move.ply,
+      move: moveLabel(move),
+      color: move.color,
+      swing: Math.round(swing),
+      before: Math.round(before),
+      after: Math.round(after),
+      evalBefore: formatEvaluation(positions[move.ply - 1]!.eval),
+      evalAfter: formatEvaluation(positions[move.ply]!.eval),
+      mark: judgement ? JUDGEMENT_SYMBOL[judgement] : "",
+      best: best ? uciToSan(fenAtPly(game, move.ply - 1), best) : null,
+    };
   });
-  return moments
-    .sort((a, b) => b.swing - a.swing)
-    .slice(0, MAX_CANDIDATES)
-    .sort((a, b) => a.ply - b.ply);
 }
 
 /** Stockfish's line from the position after `ply`, numbered ("11.Bxb5+ Nbd7 12.O-O-O"), or null. */

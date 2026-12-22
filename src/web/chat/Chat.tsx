@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import Markdown, { type Components } from "react-markdown";
 import { isChatBusy, type ChatMessage, type ToolPart } from "../../shared/chat.ts";
+import { winnerOf } from "../../shared/brief.ts";
 import { moveLabel, playerName, type Game } from "../../shared/game.ts";
 import { MOVE_LINK_PREFIX, moveMarkersToMarkdown, parseAlternativeLink } from "../../shared/moveLinks.ts";
 import { playVariation, variationText } from "../../shared/variation.ts";
 import { CHAT_MODELS, type ChatModel } from "../../shared/protocol.ts";
 import { useBoardView } from "../board/useBoardView.ts";
 import { useAppStore } from "../store.ts";
+import { Icon } from "../ui/Icon.tsx";
+import { GameBrief } from "./GameBrief.tsx";
+import { suggestedQuestions, type SuggestionContext } from "./suggestions.ts";
 import styles from "./Chat.module.css";
 
 /** "claude-opus-5-5" → "Opus 5.5"; unknown shapes are shown as they are. */
@@ -27,20 +31,18 @@ function toolLabel(game: Game, part: ToolPart): string {
   const input = (part.input ?? {}) as Record<string, unknown>;
   switch (part.name) {
     case "go_to_move":
-      return typeof input.ply === "number" ? `Board → ${plyLabel(game, input.ply)}` : "Board → move";
+      return typeof input.ply === "number" ? `Went to ${plyLabel(game, input.ply)}` : "Moved the board";
     case "show_variation": {
       const variation = variationInput(part);
-      if (!variation) return "Variation";
+      if (!variation) return "Showed a line";
       try {
-        return `Variation ${variationText(playVariation(game, variation.fromPly, variation.moves))}`;
+        return variationText(playVariation(game, variation.fromPly, variation.moves));
       } catch {
-        return `Variation ${variation.moves.join(" ")}`;
+        return variation.moves.join(" ");
       }
     }
     case "draw_arrows": {
-      const arrows = Array.isArray(input.arrows) ? (input.arrows as { from?: unknown; to?: unknown }[]) : [];
-      const list = arrows.map((arrow) => `${String(arrow.from)}→${String(arrow.to)}`).join(", ");
-      return list ? `Arrows ${list}` : "Drew arrows";
+      return "Drew arrows";
     }
     case "clear_arrows":
       return "Cleared the arrows";
@@ -52,14 +54,14 @@ function toolLabel(game: Game, part: ToolPart): string {
     case "describe_position": {
       const where =
         input.ply === 0
-          ? "start position"
+          ? "the start position"
           : typeof input.ply === "number"
-            ? `after ${plyLabel(game, input.ply)}`
+            ? `the position after ${plyLabel(game, input.ply)}`
             : input.fen
               ? "a position"
               : "this position";
-      const moves = Array.isArray(input.moves) && input.moves.length > 0 ? ` → ${input.moves.join(" ")}` : "";
-      return `${part.name === "evaluate_position" ? "Stockfish" : "Board facts"}: ${where}${moves}`;
+      const moves = Array.isArray(input.moves) && input.moves.length > 0 ? ` with ${input.moves.join(" ")}` : "";
+      return `${part.name === "evaluate_position" ? "Asked Stockfish about" : "Checked"} ${where}${moves}`;
     }
     case "is_legal_move":
       return typeof input.move === "string" ? `Checked that ${input.move} is legal` : "Checked a move";
@@ -79,7 +81,24 @@ function variationInput(part: ToolPart): { fromPly: number; moves: string[] } | 
   return { fromPly: input.from_ply, moves };
 }
 
-const TOOL_STATE_ICON: Record<ToolPart["state"], string> = { running: "…", done: "✓", error: "✕" };
+type Block =
+  | { readonly type: "text"; readonly text: string }
+  | { readonly type: "variation"; readonly part: ToolPart }
+  | { readonly type: "steps"; readonly parts: ToolPart[] };
+
+/** The message in blocks: tools used one after another share a line, and variations can be replayed. */
+function toBlocks(parts: ChatMessage["parts"]): Block[] {
+  const blocks: Block[] = [];
+  for (const part of parts) {
+    const last = blocks.at(-1);
+    if (part.type === "text") blocks.push(part);
+    else if (part.name === "show_variation" && part.state === "done" && variationInput(part)) {
+      blocks.push({ type: "variation", part });
+    } else if (last?.type === "steps") last.parts.push(part);
+    else blocks.push({ type: "steps", parts: [part] });
+  }
+  return blocks;
+}
 
 /** Markdown links from move markers become move buttons; Claude cannot produce other links. */
 function markdownComponents(currentPly: number, navigate: (ply: number) => void): Components {
@@ -151,39 +170,45 @@ function Message({ game, message, components }: MessageProps) {
   const isUser = message.role === "user";
   return (
     <article className={isUser ? styles.userMessage : styles.assistantMessage}>
-      {message.parts.map((part, index) =>
-        part.type === "text" ? (
-          isUser ? (
-            <p key={index} className={styles.userText}>{part.text}</p>
+      {toBlocks(message.parts).map((block, index) => {
+        if (block.type === "text") {
+          return isUser ? (
+            <p key={index} className={styles.userText}>
+              {block.text}
+            </p>
           ) : (
             <div key={index} className={styles.markdown}>
               <Markdown skipHtml components={components}>
-                {moveMarkersToMarkdown(part.text, game, message.status === "streaming")}
+                {moveMarkersToMarkdown(block.text, game, message.status === "streaming")}
               </Markdown>
             </div>
-          )
-        ) : part.name === "show_variation" && part.state === "done" && variationInput(part) ? (
-          // A variation Claude showed can be played again on the board.
-          <button
-            key={part.toolUseId}
-            type="button"
-            className={`${styles.tool} ${styles.done} ${styles.replay}`}
-            onClick={() => {
-              const variation = variationInput(part)!;
-              useAppStore.getState().showVariation(variation.fromPly, variation.moves);
-            }}
-            title="Show this variation on the board"
-          >
-            <span className={styles.toolIcon}>▶</span>
-            {toolLabel(game, part)}
-          </button>
-        ) : (
-          <div key={part.toolUseId} className={`${styles.tool} ${styles[part.state]}`}>
-            <span className={styles.toolIcon}>{TOOL_STATE_ICON[part.state]}</span>
-            {toolLabel(game, part)}
-          </div>
-        ),
-      )}
+          );
+        }
+        if (block.type === "variation") {
+          const variation = variationInput(block.part)!;
+          return (
+            <button
+              key={index}
+              type="button"
+              className={styles.variation}
+              onClick={() => useAppStore.getState().showVariation(variation.fromPly, variation.moves)}
+              title="Play this line on the board"
+            >
+              <span className={styles.play} aria-hidden="true" />
+              {toolLabel(game, block.part)}
+            </button>
+          );
+        }
+        return (
+          <p key={index} className={styles.steps}>
+            {block.parts.map((part) => (
+              <span key={part.toolUseId} className={part.state === "error" ? styles.failedStep : undefined}>
+                {toolLabel(game, part)}
+              </span>
+            ))}
+          </p>
+        );
+      })}
       {message.status === "streaming" && message.parts.at(-1)?.type !== "text" && (
         <Thinking startedAt={message.startedAt} />
       )}
@@ -193,13 +218,21 @@ function Message({ game, message, components }: MessageProps) {
   );
 }
 
-export function Chat({ game }: { game: Game }) {
+interface ChatProps {
+  readonly game: Game;
+  /** The mistake on the board, if any: something to ask about. */
+  readonly mistake: SuggestionContext["mistake"];
+}
+
+export function Chat({ game, mistake }: ChatProps) {
   const chat = useAppStore((state) => state.chat);
   const notice = useAppStore((state) => state.chatNotice);
   const status = useAppStore((state) => state.status);
   const view = useBoardView(game);
   // In a variation no game move is the current one.
   const ply = view.inVariation ? -1 : view.ply;
+  const side = useAppStore((state) => state.games.find(({ id }) => id === state.gameId)?.side ?? null);
+  const askSuggested = useAppStore((state) => state.askSuggested);
   const sendChat = useAppStore((state) => state.sendChat);
   const cancelChat = useAppStore((state) => state.cancelChat);
   const navigate = useAppStore((state) => state.navigate);
@@ -207,10 +240,7 @@ export function Chat({ game }: { game: Game }) {
   const setModel = useAppStore((state) => state.setModel);
   const newChat = useAppStore((state) => state.newChat);
   const summarize = useAppStore((state) => state.summarize);
-  const analysed = {
-    done: useAppStore((state) => state.analysis?.positions.filter((position) => position !== null).length ?? 0),
-    total: useAppStore((state) => state.analysis?.positions.length ?? 0),
-  };
+  const analysed = useAppStore((state) => state.analysis?.positions.every((position) => position !== null) ?? false);
   const components = useMemo(() => markdownComponents(ply, navigate), [ply, navigate]);
   const [draft, setDraft] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
@@ -241,89 +271,119 @@ export function Chat({ game }: { game: Game }) {
   const black = playerName(game, "black");
   const lastModel = modelLabel(chat.model);
 
+  const empty = chat.messages.length === 0;
+  const questions = suggestedQuestions({ empty, side, winner: winnerOf(game), mistake });
+
   return (
     <section className={styles.chat}>
       <header className={styles.header}>
         <span className={styles.connection} data-status={status} />
         <span className={styles.context}>
-          <strong>Claude Code</strong> · viewing {white} vs {black} ·{" "}
-          {view.inVariation && view.move ? `variation ${moveLabel(view.move)}` : plyLabel(game, view.ply)}
+          <strong>Claude Code</strong>
+          <span className={styles.sees}>
+            <span className={styles.seenGame}>
+              Sees {side ? `your game vs ${side === "white" ? black : white}` : `${white} vs ${black}`}
+            </span>
+            <span className={styles.seenMove}>
+              {" · "}
+              {view.inVariation && view.move ? `variation ${moveLabel(view.move)}` : plyLabel(game, view.ply)}
+            </span>
+          </span>
         </span>
-        <div
-          className={styles.models}
-          role="radiogroup"
-          aria-label="Model"
-          title={lastModel ? `Last reply: ${lastModel}. The choice applies from the next message.` : "Applies from the next message."}
-        >
-          {CHAT_MODELS.map((option) => (
-            <button
-              key={option}
-              type="button"
-              role="radio"
-              aria-checked={option === selectedModel}
-              className={option === selectedModel ? styles.modelSelected : styles.model}
-              onClick={() => setModel(option)}
-            >
-              {MODEL_NAMES[option]}
-            </button>
-          ))}
-        </div>
         <button
           type="button"
           className={styles.newChat}
           onClick={newChat}
-          disabled={busy || status !== "open" || chat.messages.length === 0}
-          title="Start a new conversation with Claude about this game"
+          disabled={busy || status !== "open" || empty}
+          title="New chat: start over with Claude about this game"
+          aria-label="New chat"
         >
-          New chat
+          <Icon name="compose" />
         </button>
       </header>
 
       <div ref={listRef} className={styles.messages}>
-        {chat.messages.length === 0 ? (
-          <div className={styles.empty}>
-            <p>Ask about the game. Claude can move the board for you.</p>
-            <p className={styles.example}>“Take me to White's 12th move and explain it.”</p>
-            <button
-              type="button"
-              className={styles.summarize}
-              onClick={summarize}
-              disabled={busy || status !== "open" || analysed.done < analysed.total}
-              title="Claude sums up the game: how it was decided and its 3 or 4 decisive moments"
-            >
-              Summarize this game
-            </button>
-            {analysed.done < analysed.total && (
-              <p className={styles.summarizeNote}>
-                Available when Stockfish finishes ({analysed.done}/{analysed.total})
-              </p>
-            )}
-          </div>
-        ) : (
-          chat.messages.map((message) => <Message key={message.id} game={game} message={message} components={components} />)
-        )}
+        <div className={styles.column}>
+          <GameBrief game={game} side={side} />
+          {chat.messages.map((message) => (
+            <Message key={message.id} game={game} message={message} components={components} />
+          ))}
+        </div>
       </div>
 
-      {notice && <p className={styles.notice}>{notice}</p>}
-
-      <div className={styles.composer}>
-        <textarea
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder={status === "open" ? "Ask Claude about this game…" : "Waiting for the local server…"}
-          rows={2}
-          disabled={status !== "open"}
-        />
-        {busy ? (
-          <button type="button" className={styles.stop} onClick={cancelChat}>
-            Stop
-          </button>
-        ) : (
-          <button type="button" onClick={submit} disabled={draft.trim() === "" || status !== "open"}>
-            Send
-          </button>
+      <div className={styles.bottom}>
+        {notice && <p className={styles.notice}>{notice}</p>}
+        {!busy && status === "open" && (questions.length > 0 || empty) && (
+          <div className={styles.suggestions}>
+            {questions.map((question) => (
+              <button key={question} type="button" onClick={() => askSuggested(question)}>
+                {question}
+              </button>
+            ))}
+            {empty && (
+              <button
+                type="button"
+                onClick={summarize}
+                disabled={!analysed}
+                title={analysed ? "How it was decided, in 3 or 4 moments" : "Available when Stockfish finishes"}
+              >
+                Summarize this game
+              </button>
+            )}
+          </div>
         )}
+        <div className={styles.composer}>
+          <textarea
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={onKeyDown}
+            placeholder={status === "open" ? "Ask about this game…" : "Waiting for the local server…"}
+            aria-label="Message to Claude"
+            rows={2}
+            disabled={status !== "open"}
+          />
+          <div className={styles.composerBar}>
+            <div
+              className={styles.models}
+              role="radiogroup"
+              aria-label="Model"
+              title={
+                lastModel
+                  ? `Last reply: ${lastModel}. The choice applies from the next message.`
+                  : "Applies from the next message."
+              }
+            >
+              {CHAT_MODELS.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  role="radio"
+                  aria-checked={option === selectedModel}
+                  className={option === selectedModel ? styles.modelSelected : styles.model}
+                  onClick={() => setModel(option)}
+                >
+                  {MODEL_NAMES[option]}
+                </button>
+              ))}
+            </div>
+            {busy ? (
+              <button type="button" className={styles.send} onClick={cancelChat} title="Stop" aria-label="Stop">
+                <span className={styles.stopIcon} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={styles.send}
+                onClick={submit}
+                disabled={draft.trim() === "" || status !== "open"}
+                title="Send (Enter)"
+                aria-label="Send"
+              >
+                <Icon name="send" />
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     </section>
   );

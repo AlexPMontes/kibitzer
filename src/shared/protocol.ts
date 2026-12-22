@@ -217,7 +217,12 @@ export const ClientMessage = z.discriminatedUnion("type", [
     fen: z.string().max(100),
     seq: z.number().int(),
   }),
-  z.object({ type: z.literal("chat.send"), text: z.string().trim().min(1).max(MAX_CHAT_MESSAGE_LENGTH) }),
+  z.object({
+    type: z.literal("chat.send"),
+    text: z.string().trim().min(1).max(MAX_CHAT_MESSAGE_LENGTH),
+    /** The browser's language, for a suggested question: its English words do not say the user's. */
+    language: z.string().max(35).optional(),
+  }),
   z.object({ type: z.literal("chat.cancel") }),
   /** Ask Claude for a summary of the game, in the browser's language (once the analysis is done). */
   z.object({ type: z.literal("chat.summarize"), language: z.string().max(35) }),

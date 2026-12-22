@@ -3,36 +3,33 @@
   padding: 0;
   list-style: none;
   overflow-y: auto;
+  font-size: 0.93rem;
   font-variant-numeric: tabular-nums;
 }
 
 .row {
   display: grid;
-  grid-template-columns: 3rem 1fr 1fr;
+  grid-template-columns: 2rem 1fr 1fr;
+  gap: 0.15rem;
   align-items: stretch;
 }
 
-.row:nth-child(odd) {
-  background: var(--surface-2);
-}
-
 .number {
-  padding: 0.3rem 0.6rem;
-  color: var(--text-muted);
+  padding: 0.25rem 0.4rem 0.25rem 0;
+  color: var(--text-faint);
   text-align: right;
 }
 
 .move,
 .empty {
-  padding: 0.3rem 0.6rem;
+  padding: 0.25rem 0.5rem;
   text-align: left;
 }
 
 .move {
   border: 0;
+  border-radius: 6px;
   background: none;
-  color: inherit;
-  font: inherit;
   cursor: pointer;
 }
 
@@ -42,43 +39,32 @@
 
 .active,
 .active:hover {
-  background: var(--accent);
-  color: var(--accent-text);
+  background: var(--selected);
   font-weight: 600;
 }
 
 .empty {
-  color: var(--text-muted);
+  color: var(--text-faint);
 }
 
-/* A variation under the move it replaces, in parentheses, as on lichess. */
+/* A variation under the move it replaces. */
 .variation {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.1rem 0;
-  padding: 0.25rem 0.6rem 0.3rem 3rem;
-  border-left: 3px solid var(--accent);
-  background: var(--bg);
-  color: var(--text-muted);
+  margin: 0.2rem 0 0.3rem 2rem;
+  padding: 0.15rem 0 0.15rem 0.5rem;
+  border-left: 2px solid var(--accent);
   font-size: 0.92em;
 }
 
-.variation::before {
-  content: "(";
-}
-
-.variation::after {
-  content: ")";
-}
-
 .variationMove {
-  padding: 0.05rem 0.25rem;
+  padding: 0.05rem 0.3rem;
   border: 0;
-  border-radius: 3px;
+  border-radius: 4px;
   background: none;
-  color: var(--text);
-  font: inherit;
+  color: var(--text-muted);
   cursor: pointer;
 }
 
@@ -91,7 +77,6 @@
 .variationMove.active:hover {
   background: var(--accent);
   color: var(--accent-text);
-  font-weight: 600;
 }
 
 .mark {
@@ -99,22 +84,15 @@
   font-weight: 700;
 }
 
-/* Lichess's colours for the three marks. */
+/* Lichess's colours for the three marks, a little lighter for the dark page. */
 .inaccuracy {
-  color: #56b4e9;
+  color: #5fb8ea;
 }
 
 .mistake {
-  color: #e69f00;
+  color: #f0a92e;
 }
 
 .blunder {
-  color: #db3031;
-}
-
-/* On the highlighted move the mark stays readable as a coloured chip. */
-.active .mark {
-  padding: 0 0.2rem;
-  border-radius: 3px;
-  background: rgba(0, 0, 0, 0.35);
+  color: #f0605d;
 }

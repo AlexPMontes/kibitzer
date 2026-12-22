@@ -27,7 +27,7 @@ export function PlayerBar({ game, color, clock, toMove }: PlayerBarProps) {
         </span>
       )}
       <span className={styles.name}>{name}</span>
-      {rating && /^\d+$/.test(rating) && <span className={styles.rating}>({rating})</span>}
+      {rating && /^\d+$/.test(rating) && <span className={styles.rating}>{rating}</span>}
       {clock !== null && (
         <span
           className={toMove ? `${styles.clock} ${styles.toMove}` : styles.clock}
