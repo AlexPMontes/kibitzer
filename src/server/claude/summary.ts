@@ -197,7 +197,7 @@ export function summaryInstruction(
   const moments = decisiveMoments(game, positions).flatMap((moment) => {
     const player = who(moment.color);
     const mark = moment.mark ? ` ${moment.mark}` : "";
-    const best = moment.best ? `; best was ${moment.best}` : "";
+    const best = moment.best ? `; best was [[alt ${moment.ply}: ${moment.best}]]` : "";
     return [
       `- ply ${moment.ply}: ${moment.move}${mark} (${player}): eval ${moment.evalBefore} → ${moment.evalAfter} ` +
         `(the mover's winning chances ${moment.before}% → ${moment.after}%), ${helped(moment)}${best}`,
@@ -207,7 +207,7 @@ export function summaryInstruction(
   return [
     `The user pressed "${SUMMARY_REQUEST_TEXT}". Write a short summary of the game, in the user's language (their browser is set to "${language}"):`,
     "1. The result and how the game was decided, in one or two sentences. If the final position's eval contradicts the result (a player lost on time or resigned while better), say so here. Each candidate says which player it helped: keep that straight when you tell how the advantage changed hands, and when a player got back into the game because the other one missed something, say that it was missed, not that they fought back.",
-    "2. The 3 or 4 decisive moments, one short paragraph each: the move as [[ply: SAN]], what happened, how much it changed the evaluation (quote the evals below exactly as written), and what was better. Write every move as it appears below, with the English piece letters (N, B, R, Q, K) in any language.",
+    "2. The 3 or 4 decisive moments, one short paragraph each: the move as [[ply: SAN]], what happened, how much it changed the evaluation (quote the evals below exactly as written), and what was better, as [[alt ply: SAN]]. Write every move as it appears below, with the English piece letters (N, B, R, Q, K) in any language.",
     "3. One lesson for the user's next games, in one or two sentences: a check they can do at the board. If the user's mistakes below share a cause (a capture not looked at, a piece left undefended), name it and build the lesson on it; if they do not, take the lesson from the costliest one.",
     'A weakness marked "already so before the move" was not caused by that move: do not tell it as its consequence.',
     ...(game.clocks.some((clock) => clock !== null)

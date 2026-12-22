@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import Markdown, { type Components } from "react-markdown";
 import { isChatBusy, type ChatMessage, type ToolPart } from "../../shared/chat.ts";
 import { moveLabel, playerName, type Game } from "../../shared/game.ts";
-import { MOVE_LINK_PREFIX, moveMarkersToMarkdown } from "../../shared/moveLinks.ts";
+import { MOVE_LINK_PREFIX, moveMarkersToMarkdown, parseAlternativeLink } from "../../shared/moveLinks.ts";
 import { playVariation, variationText } from "../../shared/variation.ts";
 import { CHAT_MODELS, type ChatModel } from "../../shared/protocol.ts";
 import { useBoardView } from "../board/useBoardView.ts";
@@ -92,6 +92,19 @@ function markdownComponents(currentPly: number, navigate: (ply: number) => void)
             type="button"
             className={ply === currentPly ? `${styles.move} ${styles.currentMove}` : styles.move}
             onClick={() => navigate(ply)}
+          >
+            {children}
+          </button>
+        );
+      }
+      const alternative = parseAlternativeLink(href ?? "");
+      if (alternative) {
+        return (
+          <button
+            type="button"
+            className={`${styles.move} ${styles.alternative}`}
+            onClick={() => useAppStore.getState().showAlternative(alternative.ply, alternative.uci)}
+            title="Not played in the game: see it on the board"
           >
             {children}
           </button>

@@ -203,6 +203,8 @@ export const ClientMessage = z.discriminatedUnion("type", [
     gameId: GameId,
     fromPly: z.number().int().min(0),
     moves: z.array(z.string().max(12)).min(1).max(MAX_VARIATION_PLIES),
+    /** How many of its moves to show at first (default: all). */
+    index: z.number().int().min(1).optional(),
   }),
   /**
    * The user played a move on the board, seeing `fen`. The server follows the game or the

@@ -414,7 +414,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         case "board.showVariation":
           if (message.gameId !== active.id) break;
           try {
-            active.board.showVariation(message.fromPly, message.moves, null);
+            active.board.showVariation(message.fromPly, message.moves, null, message.index);
           } catch (error) {
             console.warn("ignored an invalid variation from a browser", (error as Error).message);
           }

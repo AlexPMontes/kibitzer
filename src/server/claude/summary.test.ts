@@ -49,7 +49,7 @@ describe("game summary", () => {
     const text = summaryInstruction(game, positions(), "black", "es-ES");
     expect(text).toContain('their browser is set to "es-ES"');
     expect(text).toMatch(
-      /- ply 24: 12\.\.\.Rd8 \?\? \(you\): eval \+0\.00 → \+6\.00 \(the mover's winning chances 50% → \d+%\), helped White; after it: White is better by 6\.00; best was h6/,
+      /- ply 24: 12\.\.\.Rd8 \?\? \(you\): eval \+0\.00 → \+6\.00 \(the mover's winning chances 50% → \d+%\), helped White; after it: White is better by 6\.00; best was \[\[alt 24: h6\]\]/,
     );
     expect(text).toMatch(
       /- ply 25: 13\.Rxd7 [^\n]*\(opp\)[^\n]*helped Black \(the user\); after it: White is better by 1\.00/,

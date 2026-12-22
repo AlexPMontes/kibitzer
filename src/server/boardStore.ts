@@ -53,7 +53,12 @@ export class BoardStore {
    * Shows a variation from the position after `fromPly`, at its last move. Throws a
    * VariationError (and changes nothing) if a move is not legal.
    */
-  showVariation(fromPly: number, moves: readonly string[], origin: BoardOrigin | null): BoardState {
+  showVariation(
+    fromPly: number,
+    moves: readonly string[],
+    origin: BoardOrigin | null,
+    index: number = moves.length,
+  ): BoardState {
     if (!Number.isInteger(fromPly) || fromPly < 0 || fromPly > this.game.plies.length) {
       throw new RangeError(`from_ply must be between 0 and ${this.game.plies.length}.`);
     }
@@ -72,7 +77,7 @@ export class BoardStore {
       {
         ply: fromPly,
         variation: { id, fromPly, moves: played.map((move) => move.san) },
-        variationIndex: played.length,
+        variationIndex: Math.min(index, played.length),
         arrows: [],
       },
       origin,

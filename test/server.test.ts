@@ -90,6 +90,11 @@ describe("variations over WebSocket", () => {
     expect(await client.nextOf("board.state")).toMatchObject({
       board: { ply: 0, variation: { id: 2, moves: ["d4", "d5"] }, variationIndex: 2 },
     });
+    // An alternative clicked in the chat stops at its first move, with the rest of the line to step through.
+    client.send({ type: "board.showVariation", gameId: "sample", fromPly: 0, moves: ["d2d4", "d7d5"], index: 1 });
+    expect(await client.nextOf("board.state")).toMatchObject({
+      board: { ply: 0, variation: { id: 3, moves: ["d4", "d5"] }, variationIndex: 1 },
+    });
   });
 
   it("follows, steps and branches with the user's moves, and evaluates what the board shows", async () => {

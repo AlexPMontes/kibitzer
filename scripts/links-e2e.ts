@@ -1,6 +1,6 @@
 /**
  * Phase 0, step 7 end-to-end check with the real `claude`: does it mark the game moves it
- * mentions as [[ply: SAN]], with the right ply, and leave moves that were not played unmarked?
+ * mentions as [[ply: SAN]], with the right ply, and alternatives as [[alt ply: SAN]]?
  *
  * Uses a throwaway KIBITZER_HOME and a random port. Spends a few messages of your subscription.
  *
@@ -43,11 +43,11 @@ async function turn(label: string, prompt: string) {
   const markers = findMoveMarkers(outcome.text, game);
   const verified = markers.filter((marker) => marker.verified);
   totalMarkers += markers.length;
-  totalVerified += verified.length;
+  totalVerified += markers.filter((marker) => marker.verified || marker.alternative).length;
   console.log(`\n=== ${label}  (${((performance.now() - started) / 1000).toFixed(1)}s)`);
   console.log(`  reply: ${outcome.text.replace(/\s+/g, " ").slice(0, 600)}`);
   console.log(`  markers: ${markers.length}, verified: ${verified.length}`);
-  for (const marker of markers.filter((m) => !m.verified)) {
+  for (const marker of markers.filter((m) => !m.verified && !m.alternative)) {
     console.log(`  unverified: [[${marker.ply}: ${marker.label}]] (game has ${game.plies[marker.ply - 1]?.san ?? "nothing"} there)`);
   }
   const unmarked = unmarkedMoves(outcome.text);
@@ -59,16 +59,17 @@ try {
   const t1 = await turn("1. summary of the decisive moments", "Summarize the 3 or 4 decisive moments of this game in a few lines.");
   check(t1.outcome.status === "completed", "turn completed");
   check(t1.markers.length >= 3, "marks at least 3 moves");
-  check(t1.verified.length === t1.markers.length, "every marker matches the game");
+  check(t1.markers.every((marker) => marker.verified || marker.alternative), "every marker is a legal move");
 
   const t2 = await turn("2. Spanish question about the finish", "¿Por qué funciona el sacrificio de dama del final? Explícalo breve.");
   check(t2.outcome.status === "completed", "turn completed");
   check(t2.markers.length >= 2, "marks the moves of the finish");
-  check(t2.verified.length === t2.markers.length, "every marker matches the game");
+  check(t2.markers.every((marker) => marker.verified || marker.alternative), "every marker is a legal move");
 
-  const t3 = await turn("3. alternatives stay unmarked", "What could Black have played instead of 9...b5? Name one alternative move.");
+  const t3 = await turn("3. alternatives are marked as such", "What could Black have played instead of 9...b5? Name one alternative move.");
   check(t3.outcome.status === "completed", "turn completed");
-  check(t3.verified.length === t3.markers.length, "no marker on moves that were not played");
+  check(t3.markers.some((marker) => marker.alternative), "marks the alternative");
+  check(t3.markers.every((marker) => marker.verified || marker.alternative), "every marker is a legal move");
 } finally {
   await server.close();
   await removeClaudeSessions(join(home, "claude-cwd"));

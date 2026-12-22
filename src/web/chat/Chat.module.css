@@ -328,6 +328,12 @@
   color: var(--accent-text);
 }
 
+/* A move that was not played: the same link, told apart by its underline. */
+.alternative {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}
+
 .unverifiedMove {
   color: var(--text-muted);
   text-decoration: line-through dotted;

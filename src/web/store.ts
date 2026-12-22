@@ -76,6 +76,11 @@ interface AppState {
   /** Asks the server to show a variation again (from a chat tool chip). */
   showVariation(fromPly: number, moves: readonly string[]): void;
   /**
+   * Shows `uci` instead of the game's move at `ply`. When it is Stockfish's choice there, the rest of
+   * its line comes too, ready to step through.
+   */
+  showAlternative(ply: number, uci: string): void;
+  /**
    * The user played `uci` (like "e2e4") on the board: shown at once, and sent to the server.
    * False if it cannot be played there, so the board puts the piece back.
    */
@@ -214,6 +219,13 @@ export const useAppStore = create<AppState>()((set, get) => ({
     const { gameId, status } = get();
     if (gameId === null || status !== "open") return;
     sendMessage({ type: "board.showVariation", gameId, fromPly, moves: [...moves] });
+  },
+  showAlternative(ply, uci) {
+    const { gameId, status, analysis } = get();
+    if (gameId === null || status !== "open") return;
+    const line = analysis?.positions[ply - 1]?.pv ?? [];
+    const moves = line[0] === uci ? [...line] : [uci];
+    sendMessage({ type: "board.showVariation", gameId, fromPly: ply - 1, moves, index: 1 });
   },
   playMove(uci) {
     const { game, gameId, board, status } = get();

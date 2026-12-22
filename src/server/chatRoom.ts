@@ -31,7 +31,7 @@ export function boardContext(board: BoardStore): string {
  * over the system prompt, so the marker rule is repeated where Claude cannot miss it.
  */
 export const MOVE_MARKER_REMINDER =
-  "[Reminder: write every game move you mention as [[ply: SAN]]. Check any alternative move with evaluate_position before recommending it.]";
+  "[Reminder: write every game move you mention as [[ply: SAN]], and every alternative to one as [[alt ply: SAN]]. Check any alternative move with evaluate_position before recommending it.]";
 
 export interface ChatRoomOptions {
   readonly chat: ClaudeChat;

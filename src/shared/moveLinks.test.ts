@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parsePgn } from "./game.ts";
-import { findMoveMarkers, moveMarkersToMarkdown } from "./moveLinks.ts";
+import { findMoveMarkers, moveMarkersToMarkdown, parseAlternativeLink } from "./moveLinks.ts";
 import { SAMPLE_PGN } from "./samplePgn.ts";
 
 const game = parsePgn(SAMPLE_PGN);
@@ -30,6 +30,23 @@ describe("move markers", () => {
       [false, "e4"],
       [false, "Rd8#"],
     ]);
+  });
+
+  it("recognises legal alternatives, with or without the word, but not as moves of the game", () => {
+    const text = "[[alt 32: Kd8]] 9...[[alt 18: Qb4+]] [[32: Kd8]] [[alt 31: Qb8+]] [[alt 31: Qh5]] [[alt 99: e4]]";
+    expect(findMoveMarkers(text, game).map((m) => [m.verified, m.alternative?.uci ?? null, m.label])).toEqual([
+      [false, null, "Kd8"],
+      // The check sign was wrong: the label is the real move.
+      [false, "e7b4", "9...Qb4"],
+      [false, null, "Kd8"],
+      [true, null, "16.Qb8+"],
+      [false, null, "Qh5"],
+      [false, null, "e4"],
+    ]);
+    const markdown = moveMarkersToMarkdown("Better 9...[[alt 18: Qb4+]].", game);
+    expect(markdown).toBe("Better [9...Qb4](#alt-18-e7b4).");
+    expect(parseAlternativeLink("#alt-18-e7b4")).toEqual({ ply: 18, uci: "e7b4" });
+    expect(parseAlternativeLink("#alt-18-javascript")).toBeNull();
   });
 
   it("turns markers into links and swallows a move number written before them", () => {
