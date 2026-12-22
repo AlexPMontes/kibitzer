@@ -109,7 +109,9 @@ export function playMoves(fen: string, moves: readonly string[]): string {
       chess.move(move);
     } catch {
       const legal = chess.moves().join(", ");
-      throw new Error(`"${move}" is not legal in ${chess.fen()} (${chess.turn() === "w" ? "White" : "Black"} to move). Legal moves: ${legal}`);
+      throw new Error(
+        `"${move}" is not legal in ${chess.fen()} (${chess.turn() === "w" ? "White" : "Black"} to move). Legal moves: ${legal}`,
+      );
     }
   }
   return chess.fen();
