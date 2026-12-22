@@ -25,9 +25,15 @@ const answers: Record<string, unknown> = {
     ],
   },
   [API]: {},
+  "https://api.chess.com/pub/player/bob": { avatar: "https://images.chesscomfiles.com/bob.png" },
 };
-const fakeFetch = ((url: string) =>
-  Promise.resolve(url in answers ? Response.json(answers[url]) : new Response("{}", { status: 404 }))) as typeof fetch;
+const BOB_PICTURE = "https://images.chesscomfiles.com/bob.png";
+const asked: string[] = [];
+const fakeFetch = ((url: string) => {
+  asked.push(url);
+  if (url === BOB_PICTURE) return Promise.resolve(new Response("x", { headers: { "content-type": "image/png" } }));
+  return Promise.resolve(url in answers ? Response.json(answers[url]) : new Response("{}", { status: 404 }));
+}) as typeof fetch;
 
 let server: RunningServer;
 const start = () => startServer({ host: "127.0.0.1", port: 0, analyseGames: false, fetch: fakeFetch });
@@ -35,6 +41,7 @@ const start = () => startServer({ host: "127.0.0.1", port: 0, analyseGames: fals
 beforeEach(async () => {
   // Each test starts without a remembered username or saved games.
   await rm(process.env.KIBITZER_HOME!, { recursive: true, force: true });
+  asked.length = 0;
   server = await start();
 });
 afterEach(() => server.close());
@@ -57,6 +64,9 @@ describe("chess.com games over WebSocket", () => {
     client.send({ type: "chesscom.open", id: "game-1" });
     const opened = await client.nextOf("game.opened");
     expect(opened.game.orientation).toBe("black");
+    const avatars = { white: "data:image/png;base64,eA==", black: null };
+    expect(await client.nextOf("game.avatars")).toMatchObject({ gameId: opened.game.id, avatars });
+    expect(await connect().nextOf("hello")).toMatchObject({ avatars });
 
     await server.close();
     server = await start();
@@ -81,6 +91,8 @@ describe("chess.com games over WebSocket", () => {
     client.send({ type: "game.import", pgn: `${HEADERS}\n\n1. e4 e5 2. Nf3 Nc6 0-1` });
     const pasted = (await client.nextOf("game.opened")).game.id;
     expect((await client.nextOf("games.list")).games.find((game) => game.id === pasted)?.chessComId).toBeNull();
+    // Until it is known to be in the user's list, opening it contacts nobody.
+    expect(asked).toEqual([]);
     client.send({ type: "chesscom.list", username: "alice", count: 50 });
     expect((await client.nextOf("games.list")).games.find((game) => game.id === pasted)?.chessComId).toBe("game-1");
 

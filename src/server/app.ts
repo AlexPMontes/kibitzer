@@ -4,8 +4,10 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
 import {
+  ChessComUsername,
   ClientMessage,
   DEFAULT_CHAT_MODEL,
+  type Avatars,
   type ChatModel,
   type ChessComGame,
   type OpenGame,
@@ -80,6 +82,7 @@ interface ActiveGame {
   readonly log: ChatLog;
   readonly room: ChatRoom;
   readonly analysis: GameAnalysis;
+  avatars: Avatars;
   /** Evaluates the variation positions the board shows. */
   readonly evaluator: ViewEvaluator;
   readonly unsubscribe: () => void;
@@ -242,6 +245,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       log,
       room,
       analysis,
+      avatars: { white: null, black: null },
       evaluator,
       unsubscribe,
     };
@@ -252,6 +256,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     board: active.board.state,
     chat: active.room.state,
     analysis: active.analysis.state,
+    avatars: active.avatars,
     evaluations: active.evaluator.entries(),
   });
 
@@ -262,6 +267,27 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       await library.setReview(id, reviewGame(analysis.game, analysis.state.positions));
     } catch (error) {
       console.error("could not save how the analysis is going", error);
+    }
+  }
+
+  /**
+   * Asks for the pictures of the open game's players, without holding anything up. Only for games
+   * known to be in the user's chess.com list: opening any other one contacts nobody.
+   */
+  async function loadAvatars(): Promise<void> {
+    const opened = active;
+    if (library.list().every((game) => game.id !== opened.id || game.chessComId === null)) return;
+    const { headers } = opened.board.game;
+    const avatarOf = async (name: string | undefined) => {
+      const username = ChessComUsername.safeParse(name);
+      return username.success ? chessCom.avatar(username.data) : null;
+    };
+    try {
+      const avatars = { white: await avatarOf(headers.White), black: await avatarOf(headers.Black) };
+      opened.avatars = avatars;
+      if (active === opened) broadcast({ type: "game.avatars", gameId: opened.id, avatars });
+    } catch (error) {
+      console.warn("could not get the players' pictures", error);
     }
   }
 
@@ -293,6 +319,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         active = await activate(loaded);
         broadcast({ type: "game.opened", ...openGameMessage() });
         broadcastGames();
+        void loadAvatars();
         // Started after the tabs know the game, so its positions never arrive before it.
         startAnalysis();
       } catch (error) {
@@ -318,6 +345,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       );
       if (saved) broadcastGames();
       send(socket, { type: "chesscom.avatar", username, avatar: await chessCom.avatar(username) });
+      if (saved) void loadAvatars();
     } catch (error) {
       if (!(error instanceof ChessComError)) console.error("could not list the chess.com games", error);
       const reason = error instanceof ChessComError ? error.message : "Could not list your chess.com games.";
@@ -466,6 +494,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     ...(options.runClaudeTurn === undefined ? {} : { runTurn: options.runClaudeTurn }),
   });
   active = await activate(await openLastGame(library));
+  void loadAvatars();
   startAnalysis();
 
   const allowedOrigins = new Set([

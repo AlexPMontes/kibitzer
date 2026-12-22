@@ -1,4 +1,4 @@
-import type { Game } from "./game.ts";
+import type { Color, Game } from "./game.ts";
 
 /** The clock after one move, in seconds. */
 export interface MoveClock {
@@ -12,6 +12,27 @@ export interface MoveClock {
 export function readClock(comment: string): number | null {
   const match = /\[%clk\s+(\d+):(\d{1,2}):(\d{1,2}(?:\.\d+)?)\]/.exec(comment);
   return match ? Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) : null;
+}
+
+/**
+ * Each player's clock when the board shows `ply`: what was left after their last move, or the
+ * starting time before they moved. Null when the PGN does not say.
+ */
+export function clocksAt(game: Game, ply: number): Record<Color, number | null> {
+  const start = /^(\d+)(?:\+\d+)?$/.exec(game.headers.TimeControl?.trim() ?? "")?.[1];
+  // A time control alone is no clock: without times in the moves it would never run.
+  const base = start !== undefined && game.clocks.some((clock) => clock !== null) ? Number(start) : null;
+  const of = (color: Color) => {
+    const last = game.plies.slice(0, ply).findLast((move) => move.color === color);
+    return last ? game.clocks[last.ply - 1]! : base;
+  };
+  return { white: of("white"), black: of("black") };
+}
+
+/** "3:46", "1:02:05", and "0:05.9" under twenty seconds, like a chess clock. */
+export function formatClock(seconds: number): string {
+  if (seconds < 20) return `0:${(Math.floor(seconds * 10 + 1e-6) / 10).toFixed(1).padStart(4, "0")}`;
+  return seconds < 60 ? `0:${Math.floor(seconds)}` : formatSeconds(seconds);
 }
 
 /** Seconds added per move by a TimeControl header ("300", "180+2"), or null for any other kind. */

@@ -1,11 +1,13 @@
 import { Chess } from "chess.js";
 import { useEffect, useMemo } from "react";
-import { fenAtPly, moveLabel, playerName, type Game } from "../shared/game.ts";
+import { clocksAt } from "../shared/clock.ts";
+import { fenAtPly, moveLabel, type Color, type Game } from "../shared/game.ts";
 import { EvalBar } from "./analysis/EvalBar.tsx";
 import { EvalGraph } from "./analysis/EvalGraph.tsx";
 import { useAnnotations } from "./analysis/useAnnotations.ts";
 import { Board } from "./board/Board.tsx";
 import { MoveList } from "./board/MoveList.tsx";
+import { PlayerBar } from "./board/PlayerBar.tsx";
 import { useBoardView, useVariationPlayback } from "./board/useBoardView.ts";
 import { Chat } from "./chat/Chat.tsx";
 import { GamesScreen } from "./games/GamesScreen.tsx";
@@ -124,13 +126,17 @@ function AnalysisView({ game }: { game: Game }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [game]);
 
-  const white = playerName(game, "white");
-  const black = playerName(game, "black");
+  const clocks = clocksAt(game, ply);
+  const toMove: Color = view.fen.split(" ")[1] === "b" ? "black" : "white";
+  const player = (color: Color) => (
+    <PlayerBar game={game} color={color} clock={clocks[color]} toMove={color === toMove} />
+  );
   const replaced = view.variation ? (game.plies[view.variation.variation.fromPly] ?? null) : null;
 
   return (
     <div className={styles.layout}>
       <section className={styles.boardColumn}>
+        {player(orientation === "white" ? "black" : "white")}
         {/* Variation positions are evaluated by the server as they are shown: pending until then. */}
         <EvalBar
           evaluation={
@@ -149,6 +155,7 @@ function AnalysisView({ game }: { game: Game }) {
           moves={moves}
           onMove={(from, to) => playDroppedMove(view.fen, from, to)}
         />
+        {player(orientation)}
       </section>
 
       <section className={styles.sidePanel}>
@@ -156,9 +163,6 @@ function AnalysisView({ game }: { game: Game }) {
           <button type="button" className={styles.gamesLink} onClick={() => showScreen("games")}>
             ← Games
           </button>
-          <div className={styles.players}>
-            {white} <span className={styles.vs}>vs</span> {black}
-          </div>
           <div className={styles.meta}>
             <AnalysisProgress done={annotations.done} total={annotations.total} />
             {[game.headers.Event, game.headers.Date, game.headers.Result]

@@ -5,6 +5,7 @@ import {
   DEFAULT_CHAT_MODEL,
   ServerMessage,
   type AnalysisState,
+  type Avatars,
   type ChatModel,
   type ChessComGames,
   type ClientMessage,
@@ -39,6 +40,8 @@ interface AppState {
   readonly orientation: Orientation;
   /** Stockfish's analysis of the open game, filling in as it runs. */
   readonly analysis: AnalysisState | null;
+  /** The players' chess.com pictures, when the game comes from there. */
+  readonly avatars: Avatars;
   /** Stockfish's verdicts on variation positions, by FEN. */
   readonly evaluations: Readonly<Record<string, PositionAnalysis>>;
   /** Saved games, most recently opened first. */
@@ -111,6 +114,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   game: null,
   orientation: "white",
   analysis: null,
+  avatars: { white: null, black: null },
   evaluations: {},
   games: [],
   opening: false,
@@ -250,6 +254,7 @@ function openGameState(open: OpenGame) {
     playback: null,
     chat: open.chat,
     analysis: open.analysis,
+    avatars: open.avatars,
     evaluations: Object.fromEntries(open.evaluations.map(({ fen, position }) => [fen, position])),
   };
 }
@@ -339,6 +344,9 @@ function handleMessage(data: unknown): void {
       break;
     case "chesscom.failed":
       useAppStore.setState({ chessComLoading: false, chessComNotice: message.reason });
+      break;
+    case "game.avatars":
+      if (message.gameId === useAppStore.getState().gameId) useAppStore.setState({ avatars: message.avatars });
       break;
     case "game.orientation":
       if (message.gameId === useAppStore.getState().gameId) useAppStore.setState({ orientation: message.orientation });

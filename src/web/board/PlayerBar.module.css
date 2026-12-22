@@ -1,0 +1,56 @@
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2rem;
+  min-width: 0;
+}
+
+.avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 4px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  object-fit: cover;
+}
+
+/* Without a picture, the square shows the player's colour. */
+.white {
+  background: #e8e6e3;
+  color: #262421;
+}
+
+.black {
+  background: #3a3733;
+  color: #e8e6e3;
+}
+
+.name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.rating {
+  color: var(--text-muted);
+}
+
+.clock {
+  margin-left: auto;
+  padding: 0.2rem 0.6rem;
+  border-radius: 4px;
+  background: var(--surface-1);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.toMove {
+  background: #e8e6e3;
+  color: #262421;
+}

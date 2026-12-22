@@ -167,12 +167,17 @@ export const AnalysisState = z.object({
 });
 export type AnalysisState = z.infer<typeof AnalysisState>;
 
+/** The players' chess.com pictures as data URLs, null for a player without one (or not known yet). */
+export const Avatars = z.object({ white: z.string().nullable(), black: z.string().nullable() });
+export type Avatars = z.infer<typeof Avatars>;
+
 /** The game every tab is showing, with everything needed to display it. */
 export const OpenGame = z.object({
   game: z.object({ id: GameId, pgn: z.string(), orientation: Orientation }),
   board: BoardState,
   chat: ChatState,
   analysis: AnalysisState,
+  avatars: Avatars,
   /** Positions of variations evaluated so far. */
   evaluations: z.array(PositionEvaluation),
 });
@@ -245,6 +250,8 @@ export const ServerMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("game.opened"), ...OpenGame.shape }),
   z.object({ type: z.literal("games.list"), games: z.array(GameSummary) }),
   z.object({ type: z.literal("game.orientation"), gameId: GameId, orientation: Orientation }),
+  /** The pictures of the open game's players arrived. */
+  z.object({ type: z.literal("game.avatars"), gameId: GameId, avatars: Avatars }),
   /** One more position of the open game was analysed. */
   z.object({ type: z.literal("analysis.position"), gameId: GameId, ply: z.number().int().min(0), position: PositionAnalysis }),
   /** Stockfish evaluated a position the board shows outside the game. */
