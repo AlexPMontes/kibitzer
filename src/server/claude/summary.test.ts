@@ -49,9 +49,11 @@ describe("game summary", () => {
     const text = summaryInstruction(game, positions(), "black", "es-ES");
     expect(text).toContain('their browser is set to "es-ES"');
     expect(text).toMatch(
-      /- ply 24: 12\.\.\.Rd8 \?\? \(you\): eval \+0\.00 → \+6\.00 \(the mover's winning chances 50% → \d+%\)/,
+      /- ply 24: 12\.\.\.Rd8 \?\? \(you\): eval \+0\.00 → \+6\.00 \(the mover's winning chances 50% → \d+%\), helped White; after it: White is better by 6\.00; best was h6/,
     );
-    expect(text).toMatch(/- ply 25: 13\.Rxd7 [^\n]*\(opp\)/);
+    expect(text).toMatch(
+      /- ply 25: 13\.Rxd7 [^\n]*\(opp\)[^\n]*helped Black \(the user\); after it: White is better by 1\.00/,
+    );
     expect(text).toContain(
       "Paul Morphy (White) vs Duke Karl / Count Isouard (Black, the user): 1-0, checkmate (17.Rd8#).",
     );
@@ -64,6 +66,17 @@ describe("game summary", () => {
         "en",
       ),
     ).toContain("no large swings");
+  });
+
+  it("tells what a move left hanging apart from what was hanging before it", () => {
+    // 3.Bb5 can be taken by the pawn on a6; e5 was attacked by the knight already.
+    const italian = parsePgn("1. e4 e5 2. Nf3 a6 3. Bb5 h6 *");
+    const at = (ply: number) =>
+      Array.from({ length: 7 }, (_, index) => level(index >= ply ? (ply % 2 ? -400 : 400) : 0));
+    const afterBb5 = summaryInstruction(italian, at(5), "white", "en");
+    expect(afterBb5).toMatch(/After it: [^\n]*Bb5[^\n]*pawn a6[^\n]*\./);
+    expect(afterBb5).toMatch(/pawn e5[^\n]*\(already so before the move\)/);
+    expect(afterBb5).not.toMatch(/Bb5 is[^.]*\(already/);
   });
 
   it("tells who stood better when the time ran out, and gives the clocks when the PGN has them", () => {

@@ -79,6 +79,9 @@ function lineFrom(game: Game, positions: readonly (PositionAnalysis | null)[], p
   return pv.length > 0 ? numberedLine(fenAtPly(game, ply), pv) : null;
 }
 
+/** "pawn e5: attacked by Nf3; not defended", without the verdict, which also depends on whose turn it is. */
+const exposureOf = (entry: string) => entry.split("; ").slice(0, 2).join("; ");
+
 /**
  * What Claude would otherwise ask the tools before writing about a moment: what the move did, what
  * it left hanging or pinned, how Stockfish follows it up, and what was better and why.
@@ -87,11 +90,17 @@ function momentDetails(game: Game, positions: readonly (PositionAnalysis | null)
   const move = game.plies[moment.ply - 1]!;
   const fenBefore = fenAtPly(game, moment.ply - 1);
   const facts = positionFacts(fenAtPly(game, moment.ply), { fenBefore, move: move.uci, label: moment.move });
+  const { attacked } = positionFacts(fenBefore);
+  // Otherwise Claude tells what was already hanging as something the move caused.
+  const already = new Set([...attacked.white, ...attacked.black].map(exposureOf));
   const details = [`What it did: ${facts.lastMove}`];
   const weak = [...facts.attacked.white, ...facts.attacked.black].filter(
     (entry) => entry.includes("hanging") || entry.includes("attacked by a cheaper piece"),
   );
-  const after = [...facts.pins, ...weak.map((entry) => `${entry}.`)];
+  const after = [
+    ...facts.pins,
+    ...weak.map((entry) => (already.has(exposureOf(entry)) ? `${entry} (already so before the move).` : `${entry}.`)),
+  ];
   details.push(`After it: ${after.length > 0 ? after.join(" ") : "nothing hanging, no pins."}`);
   const line = lineFrom(game, positions, moment.ply);
   if (line) details.push(`Stockfish's line after it (${moment.evalAfter}): ${line}`);
@@ -180,21 +189,27 @@ export function summaryInstruction(
 ): string {
   const who = (color: Color) =>
     side === null ? (color === "white" ? "White" : "Black") : color === side ? "you" : "opp";
+  const helped = (moment: SummaryMoment) => {
+    const color = moment.color === "white" ? "black" : "white";
+    const verdict = describeEvaluation(positions[moment.ply]!.eval);
+    return `helped ${color === "white" ? "White" : "Black"}${color === side ? " (the user)" : ""}; after it: ${verdict}`;
+  };
   const moments = decisiveMoments(game, positions).flatMap((moment) => {
     const player = who(moment.color);
     const mark = moment.mark ? ` ${moment.mark}` : "";
     const best = moment.best ? `; best was ${moment.best}` : "";
     return [
       `- ply ${moment.ply}: ${moment.move}${mark} (${player}): eval ${moment.evalBefore} → ${moment.evalAfter} ` +
-        `(the mover's winning chances ${moment.before}% → ${moment.after}%)${best}`,
+        `(the mover's winning chances ${moment.before}% → ${moment.after}%), ${helped(moment)}${best}`,
       ...momentDetails(game, positions, moment),
     ];
   });
   return [
     `The user pressed "${SUMMARY_REQUEST_TEXT}". Write a short summary of the game, in the user's language (their browser is set to "${language}"):`,
-    "1. The result and how the game was decided, in one or two sentences. If the final position's eval contradicts the result (a player lost on time or resigned while better), say so here.",
-    "2. The 3 or 4 decisive moments, one short paragraph each: the move as [[ply: SAN]], what happened, how much it changed the evaluation (quote the evals below exactly as written), and what was better.",
-    "3. One or two lessons the user can apply in their next games.",
+    "1. The result and how the game was decided, in one or two sentences. If the final position's eval contradicts the result (a player lost on time or resigned while better), say so here. Each candidate says which player it helped: keep that straight when you tell how the advantage changed hands, and when a player got back into the game because the other one missed something, say that it was missed, not that they fought back.",
+    "2. The 3 or 4 decisive moments, one short paragraph each: the move as [[ply: SAN]], what happened, how much it changed the evaluation (quote the evals below exactly as written), and what was better. Write every move as it appears below, with the English piece letters (N, B, R, Q, K) in any language.",
+    "3. One lesson for the user's next games, in one or two sentences: a check they can do at the board. If the user's mistakes below share a cause (a capture not looked at, a piece left undefended), name it and build the lesson on it; if they do not, take the lesson from the costliest one.",
+    'A weakness marked "already so before the move" was not caused by that move: do not tell it as its consequence.',
     ...(game.clocks.some((clock) => clock !== null)
       ? [
           "The clock times below are from the game. Use them where they explain something: a mistake played in a few seconds with plenty of time left, time trouble, a long think that left them short later. Quote them as written, and do not mention the clock where it explains nothing.",

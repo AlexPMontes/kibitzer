@@ -107,3 +107,11 @@ analysis, and with one real Claude turn that moved the board while a false API k
 Not checked: a real API key, a separate user account, Linux and Windows. On Windows, a Claude Code
 installed through npm (`claude.cmd`) is probably not found. Publishing to npm waits for the README
 (step 5); `private` stays in package.json until then.
+
+## Summary: who each mistake helped, and one lesson
+
+Compared with another coach on a real game, ours got two things wrong: it said an advantage slipped
+away with the move that gave it back, and blamed a move for a pawn that was already hanging. Now the
+data says which player each mistake helped and which weaknesses were there before the move. The
+summary also looks for a cause the mistakes share, ends with one lesson, and keeps the English piece
+letters. Four real summaries (two games, Sonnet, 11-12 s each) had neither mistake.
