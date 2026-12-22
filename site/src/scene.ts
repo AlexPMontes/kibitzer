@@ -1,18 +1,8 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { pieceGeometries } from "./pieces.ts";
-import {
-  AT_LINE_START,
-  AT_MISTAKE,
-  between,
-  clamp,
-  sample,
-  smooth,
-  stepAt,
-  STEPS,
-  track,
-  type Track,
-} from "./timeline.ts";
+import { ARROWS, DUCK, LESSON, LID, RISE, shotAt } from "./director.ts";
+import { between, clamp, LENGTH, sample, smooth, squareOf, stepAt, STEPS, track } from "./timeline.ts";
 import { createWatcher } from "./watcher.ts";
 
 const WHITE_PIECES = "#e6d9bf";
@@ -21,99 +11,8 @@ const LIGHT = "#a9b3c4";
 const DARK = "#4d5b74";
 const FRAME = "#171c24";
 
-/** Camera around a point: angles in degrees, `side` how far right the board sits (of the screen). */
-const CAMERA: Record<"turn" | "height" | "distance" | "x" | "y" | "z" | "side", Track> = {
-  turn: [
-    [0, 0],
-    [1.1, 24],
-    [3.7, 14],
-    [4.3, -14],
-    [5.4, -10],
-    [8.3, -4],
-    [10.5, 16],
-    [11.6, -24],
-  ],
-  height: [
-    [0, 12],
-    [1.1, 33],
-    [3.7, 40],
-    [4.3, 23],
-    [5.4, 46],
-    [8.3, 46],
-    [10.4, 26],
-    [11.6, 13],
-  ],
-  distance: [
-    [0, 15.6],
-    [1.1, 18],
-    [3.7, 17.5],
-    [4.3, 11.5],
-    [5.4, 17],
-    [8.3, 17],
-    [10.7, 15.5],
-    [11.6, 16.5],
-  ],
-  x: [
-    [0, 0],
-    [3.7, 0],
-    [4.3, -1.2],
-    [5.4, 0],
-    [11.6, 0],
-  ],
-  y: [
-    [0, 1.9],
-    [1.1, 0.9],
-    [3.7, 0.7],
-    [4.3, 1.9],
-    [5.4, 0.3],
-    [10, 0.6],
-    [11.6, 1.9],
-  ],
-  z: [
-    [0, 0],
-    [3.7, 0],
-    [4.3, -2.6],
-    [5.4, 0],
-    [10.4, -0.8],
-    [11.6, -1],
-  ],
-  side: [
-    [0, 0],
-    [1.1, 0.17],
-    [10.7, 0.17],
-    [11.4, 0],
-  ],
-};
-
 /** Where the camera stays through the game when the visitor asked for no motion. */
-const STILL_VIEW = 8.3;
-
-/** The watcher: how far up it is, and how closed its eye. */
-const RISE: Track = [
-  [0, 0],
-  [1.1, -1.2],
-  [3.6, -1.6],
-  [4.2, 0.25],
-  [5.2, -0.6],
-  [10.4, -0.6],
-  [11.3, 0],
-];
-/** On a phone the text is above the board: the watcher ducks to leave it room. */
-const DUCK: Track = [
-  [5.1, 0],
-  [5.4, -3.6],
-  [8.3, -3.6],
-  [8.7, -1],
-  [10.6, -1],
-  [11.3, 0],
-];
-const LID: Track = [
-  [0, 0],
-  [4.15, 0],
-  [4.45, 1],
-  [10.6, 1],
-  [11, 1],
-];
+const STILL_VIEW = 9;
 
 const place = (square: number) => new THREE.Vector3((square % 8) - 3.5, 0, (square >> 3) - 3.5);
 
@@ -210,16 +109,28 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
     return mark;
   });
 
-  // The better move, b8-a6, as the app draws it.
-  const from = place(1);
-  const to = place(16);
-  const arrow = new THREE.Mesh(
-    new THREE.ShapeGeometry(arrowShape(from.distanceTo(to))).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: "#4ade80", transparent: true, opacity: 0, depthWrite: false }),
-  );
-  arrow.position.set(from.x, 0.02, from.z);
-  arrow.rotation.y = -Math.atan2(to.z - from.z, to.x - from.x);
-  scene.add(arrow);
+  const arrows = ARROWS.map(({ from, to, color, show, hide }) => {
+    const start = place(squareOf(from));
+    const end = place(squareOf(to));
+    const mesh = new THREE.Mesh(
+      new THREE.ShapeGeometry(arrowShape(start.distanceTo(end))).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false }),
+    );
+    mesh.position.set(start.x, 0.02, start.z);
+    mesh.rotation.y = -Math.atan2(end.z - start.z, end.x - start.x);
+    scene.add(mesh);
+    return { mesh, show, hide };
+  });
+
+  const lesson = LESSON.squares.map((square) => {
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: "#f0605d", transparent: true, opacity: 0, depthWrite: false }),
+    );
+    mesh.position.copy(place(squareOf(square))).y = 0.01;
+    scene.add(mesh);
+    return mesh;
+  });
 
   const watcher = createWatcher();
   watcher.group.position.set(-3.1, 0, -6);
@@ -298,27 +209,28 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
       const step = still ? Math.floor(stepAt(at)) : stepAt(at);
       posePieces(step);
 
-      arrow.material.opacity = 0.85 * between(at, 6.0, 6.25) * (1 - between(at, 6.75, 6.9));
-      arrow.visible = arrow.material.opacity > 0 && step >= AT_MISTAKE && step < AT_LINE_START + 1;
+      for (const { mesh, show, hide } of arrows) {
+        mesh.material.opacity = 0.85 * between(at, show, show + 0.15) * (1 - between(at, hide, hide + 0.15));
+        mesh.visible = mesh.material.opacity > 0;
+      }
+      lesson.forEach((mesh, i) => {
+        const show = LESSON.show + i * 0.12;
+        mesh.material.opacity =
+          0.75 * between(at, show, show + 0.1) * (1 - between(at, LESSON.hide, LESSON.hide + 0.2));
+        mesh.visible = mesh.material.opacity > 0;
+      });
       watcher.group.position.y = -0.9 + sample(RISE, at) + (portrait ? sample(DUCK, at) : 0);
 
-      if (still) at = at < 1 ? 0 : at < 11 ? STILL_VIEW : 11.6;
-      const turn = THREE.MathUtils.degToRad(sample(CAMERA.turn, at));
-      const rise = THREE.MathUtils.degToRad(sample(CAMERA.height, at));
-      const distance = sample(CAMERA.distance, at) * (portrait ? 1.7 : Math.max(1, 1.45 / (width / height)));
-      target.set(sample(CAMERA.x, at), sample(CAMERA.y, at), sample(CAMERA.z, at));
-      camera.position.setFromSphericalCoords(distance, Math.PI / 2 - rise, turn).add(target);
+      if (still) at = at < 1 ? 0 : at < 15 ? STILL_VIEW : LENGTH;
+      const shot = shotAt(at);
+      const distance = shot.distance * (portrait ? 1.7 : Math.max(1, 1.45 / (width / height)));
+      target.set(shot.x, shot.y, shot.z);
+      const polar = Math.PI / 2 - THREE.MathUtils.degToRad(shot.height);
+      camera.position.setFromSphericalCoords(distance, polar, THREE.MathUtils.degToRad(shot.turn)).add(target);
       camera.lookAt(target);
       // Move the picture, not the camera, so the board keeps its perspective beside the text.
-      const side = sample(CAMERA.side, at);
-      camera.setViewOffset(
-        width,
-        height,
-        portrait ? 0 : -side * width,
-        portrait ? -side * 0.55 * height : 0,
-        width,
-        height,
-      );
+      const [right, down] = portrait ? [0, shot.down * height] : [shot.side * width, 0];
+      camera.setViewOffset(width, height, -right, -down, width, height);
       renderer.render(scene, camera);
     },
     resize(w, h) {

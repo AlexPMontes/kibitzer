@@ -27,57 +27,110 @@
       <section class="story" aria-label="A game, as Kibitzer sees it">
         <div class="stage">
           <h1 class="title" data-from="-1" data-to="0.75">Kibitzer</h1>
-          <h2 class="title closing" data-from="11">Now, your game.</h2>
+          <h2 class="title closing" data-from="15.1">Now, your game.</h2>
           <canvas aria-hidden="true"></canvas>
-          <span class="badge" aria-hidden="true">?</span>
+          <div class="badges" aria-hidden="true"></div>
 
           <div class="intro" data-from="-1" data-to="0.55">
-            <p>Ask where you lost the game. Claude knows all of it, and shows you on the board.</p>
+            <p>The chess coach that is your own Claude. It finds where you lost, and shows you on the board.</p>
             <p class="meaning"><i>kibitzer</i>, from Yiddish: someone who watches the game over your shoulder, and has opinions.</p>
-            <span class="cue" aria-hidden="true">Scroll to start the game</span>
+            <span class="cue" aria-hidden="true">Scroll, or press <kbd>→</kbd></span>
           </div>
 
-          <div class="beat" data-from="1.15" data-to="3.5">
-            <h2>Paris, 1858</h2>
-            <p>Paul Morphy has White. A duke and a count share the black pieces, in a box at the opera.</p>
+          <div class="beat" data-from="1.15" data-to="4.05">
+            <h2>You lost. But where?</h2>
+            <p>
+              Kibitzer brings your games from chess.com, and Stockfish marks every mistake. In this one, from 1858, you
+              have the black pieces.
+            </p>
           </div>
 
-          <div class="beat" data-from="4.2" data-to="5.15">
+          <div class="beat" data-from="4.55" data-to="5.1">
             <h2>Someone was watching.</h2>
-            <p>The black pawn goes to b5 to chase the bishop away. It looks natural. It is a mistake.</p>
+            <p>Claude has the whole game in view, and the board in front of it. So ask.</p>
           </div>
 
-          <div class="beat chat" data-from="5.4" data-to="8.3">
-            <p class="asked"><span data-type-from="5.45" data-type-to="5.75">Why was b5 a mistake?</span></p>
-            <p class="did" data-from="5.85">Asked Stockfish about 9...b5 · Drew an arrow · Showed a line</p>
-            <p data-from="5.95">
-              <b>9...b5</b> attacks the bishop, but White doesn't have to move it. <b>10.Nxb5</b> gives a knight for two
-              pawns, and after <b>10...cxb5 11.Bxb5+</b> your king is stuck in the centre.
-            </p>
-            <p data-from="6.35">
-              <b>9...Na6</b> was the move. It gets a piece out first. White is still better, but at
-              <span data-eval="instead"></span> instead of <span data-eval="mistake"></span>.
-            </p>
+          <div class="chat" data-from="5.4" data-to="8.95">
+            <div class="chat-head">
+              <b>Claude Code</b>
+              <span>Sees your game vs Paul Morphy · <span class="seen"></span></span>
+            </div>
+            <div class="log">
+              <p class="asked" data-sent="6">Why was b5 a mistake?</p>
+              <p class="did" data-sent="6.1">Asked Stockfish about 9...b5 · Drew arrows</p>
+              <p data-sent="6.15" data-told="6.65">
+                <b>9...b5</b> attacks the bishop, but White doesn't have to move it. <b>10.Nxb5</b> gives a knight for
+                two pawns, and after <b>10...cxb5 11.Bxb5+</b> your king is stuck in the centre.
+              </p>
+              <p class="asked" data-sent="7.1">What should I have played?</p>
+              <p class="did" data-sent="7.2">Asked Stockfish about 9...Na6 · Showed a line</p>
+              <p data-sent="7.25" data-told="7.9">
+                <b>9...Na6</b>. It gets a piece out before anything else. White is still better, but at
+                <span data-eval="instead"></span> instead of <span data-eval="mistake"></span>. Here is how it could go
+                on.
+              </p>
+            </div>
+            <div class="ask" aria-hidden="true">
+              <span class="typing" data-type="5.6 5.95 Why was b5 a mistake?|6.8 7.05 What should I have played?"></span>
+              <span class="send"></span>
+            </div>
           </div>
 
-          <div class="beat" data-from="8.6" data-to="10.45">
-            <h2>They never got to ask.</h2>
+          <div class="beat" data-from="9.3" data-to="11.75">
+            <h2>But you did play b5.</h2>
             <p>White gives up a knight, a rook and the queen, and mates with what is left.</p>
           </div>
 
-          <div class="finale" data-from="11.1">
-            <p>Free, open source, and it runs on your computer with the Claude you already pay for.</p>
+          <div class="chat" data-from="12" data-to="13.4">
+            <div class="chat-head">
+              <b>Claude Code</b>
+              <span>Sees your game vs Paul Morphy · <span class="seen"></span></span>
+            </div>
+            <div class="log">
+              <p class="asked" data-sent="12.55">What do I learn from this one?</p>
+              <p class="did" data-sent="12.65">Read the game · Marked three squares</p>
+              <p data-sent="12.7" data-told="13.1">
+                Get your king safe before you pick a fight. When it ended, your king was still on <b>e8</b>, and the
+                bishop on <b>f8</b> and the rook on <b>h8</b> had not moved once.
+              </p>
+            </div>
+            <div class="ask" aria-hidden="true">
+              <span class="typing" data-type="12.2 12.5 What do I learn from this one?"></span>
+              <span class="send"></span>
+            </div>
+          </div>
+
+          <figure class="app" data-from="13.75" data-to="14.75">
+            <figcaption>
+              <h2>And this is the app.</h2>
+              <p>The board, the moves and your Claude in one window. Click any move it mentions and see it.</p>
+            </figcaption>
+            <img
+              width="2560"
+              height="1600"
+              alt="Kibitzer with a game open: the board with a blunder marked and the better move drawn, the evaluation graph, the moves, and Claude explaining it in the chat"
+            />
+          </figure>
+
+          <div class="finale" data-from="15.2">
+            <p>Free, open source, and it runs on your computer with the Claude you already pay for. No API key.</p>
             <a class="action" href="https://github.com/AlexPMontes/kibitzer#install">Install Kibitzer</a>
           </div>
 
           <div class="board-state" aria-hidden="true">
+            <svg class="graph" viewBox="0 0 330 100" preserveAspectRatio="none"></svg>
+            <div class="dots"></div>
             <ol class="moves"></ol>
-            <div class="eval"><span class="share"></span></div>
             <output></output>
           </div>
         </div>
       </section>
     </main>
+
+    <nav class="parts" aria-label="Parts of the story">
+      <button type="button" class="back" aria-label="Previous part"></button>
+      <button type="button" class="next"><span class="next-name"></span></button>
+    </nav>
 
     <script type="module" src="./src/main.ts"></script>
   </body>

@@ -1,38 +1,90 @@
+import screenshot from "../../docs/images/analysis.png";
+import { PARTS } from "./director.ts";
 import game from "./game.json";
+import { Player } from "./player.ts";
 import { createScene, type Scene } from "./scene.ts";
-import { between, clamp, LENGTH, MISTAKE, recentMoves, smooth, stepAt, STEPS } from "./timeline.ts";
+import {
+  between,
+  clamp,
+  GRAPH,
+  LENGTH,
+  markOf,
+  marksOf,
+  MISTAKE,
+  recentMoves,
+  smooth,
+  stepAt,
+  STEPS,
+  track,
+  type Mark,
+} from "./timeline.ts";
 
 const find = <T extends Element>(selector: string) => {
   const element = document.querySelector<T>(selector);
   if (!element) throw new Error(`Missing ${selector}`);
   return element;
 };
+const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
+
+const SYMBOL: Record<Mark, string> = { inaccuracy: "?!", mistake: "?", blunder: "??" };
+const FADE = 0.22;
 
 const story = find<HTMLElement>(".story");
 const stage = find<HTMLElement>(".stage");
-const badge = find<HTMLElement>(".badge");
-const share = find<HTMLElement>(".share");
+const canvas = find<HTMLCanvasElement>("canvas");
 const score = find<HTMLOutputElement>(".board-state output");
 const moves = find<HTMLOListElement>(".moves");
 const boardState = find<HTMLElement>(".board-state");
+const nextButton = find<HTMLButtonElement>(".next");
+const backButton = find<HTMLButtonElement>(".back");
+const nextName = find<HTMLElement>(".next-name");
+const seen = all(".seen");
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 
+find<HTMLImageElement>(".app img").src = screenshot;
 story.style.setProperty("--length", String(LENGTH));
 find('[data-eval="instead"]').textContent = game.instead[0]!.eval;
 find('[data-eval="mistake"]').textContent = game.moves[MISTAKE - 1]!.eval;
 
 /** Texts that come and go: visible between data-from and data-to, in screens of scroll. */
-const cues = [...document.querySelectorAll<HTMLElement>("[data-from]")].map((element) => ({
+const cues = all("[data-from]").map((element) => ({
   element,
   from: Number(element.dataset.from),
   to: element.dataset.to ? Number(element.dataset.to) : 99,
 }));
 
-const typed = find<HTMLElement>("[data-type-from]");
-const question = typed.textContent;
+/** Puts every word in its own element, so that an answer can arrive as Claude writes it. */
+function splitWords(root: HTMLElement): HTMLElement[] {
+  const texts: Text[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) texts.push(walker.currentNode as Text);
+  return texts.flatMap((text) => {
+    const words = text.data.split(/(?<=\s)/).map((word) => {
+      const span = document.createElement("span");
+      span.textContent = word;
+      return span;
+    });
+    text.replaceWith(...words);
+    return words.filter((word) => word.textContent!.trim());
+  });
+}
 
-const FADE = 0.22;
-const B5 = 25;
+const messages = all("[data-sent]").map((element) => ({
+  element,
+  sent: Number(element.dataset.sent),
+  told: Number(element.dataset.told),
+  words: element.dataset.told ? splitWords(element) : [],
+}));
+
+const logs = all(".log");
+
+const inputs = all("[data-type]").map((element) => ({
+  element,
+  questions: element.dataset.type!.split("|").map((entry) => {
+    const [, from, to, text] = /^(\S+) (\S+) (.*)$/.exec(entry)!;
+    return { from: Number(from), to: Number(to), text: text! };
+  }),
+}));
 
 function showTexts(at: number): void {
   for (const { element, from, to } of cues) {
@@ -40,67 +92,128 @@ function showTexts(at: number): void {
     element.style.opacity = String(shown);
     element.style.visibility = shown > 0 ? "visible" : "hidden";
   }
-  const length = Math.round(
-    question.length * between(at, Number(typed.dataset.typeFrom), Number(typed.dataset.typeTo)),
-  );
-  typed.textContent = question.slice(0, length);
-  // Keeps the bubble at its full width while the question is typed.
-  typed.dataset.rest = question.slice(length);
+  for (const { element, sent, told, words } of messages) {
+    element.hidden = at < sent;
+    const written = words.length * between(at, sent, told);
+    words.forEach((word, i) => (word.style.opacity = i < written ? "1" : "0"));
+  }
+  for (const log of logs) log.scrollTop = log.scrollHeight;
+  for (const { element, questions } of inputs) {
+    // The question stays in the box for a moment, then it is sent.
+    const typing = questions.find(({ from, to }) => at >= from && at < to + 0.05);
+    const text = typing
+      ? typing.text.slice(0, Math.ceil(typing.text.length * between(at, typing.from, typing.to)))
+      : "";
+    if (element.textContent !== text) element.textContent = text;
+    element.parentElement!.classList.toggle("typed", text !== "");
+  }
+  // The app comes to the front: the board stays as a shadow behind it.
+  canvas.style.opacity = String(1 - 0.86 * (smooth(between(at, 13.6, 13.95)) * (1 - smooth(between(at, 14.7, 15.1)))));
 }
 
+const GRAPH_WIDTH = 330;
+const plyX = (ply: number) => (ply / (GRAPH.length - 1)) * 100;
+const graphLine = `M0,100 ${GRAPH.map((white, ply) => `L${(plyX(ply) / 100) * GRAPH_WIDTH},${100 - white}`).join(" ")} L${GRAPH_WIDTH},100 Z`;
+find(".graph").innerHTML =
+  `<clipPath id="played"><rect width="0" height="100"/></clipPath><path clip-path="url(#played)" d="${graphLine}"/>`;
+const played = find<SVGRectElement>("#played rect");
+const dots = GRAPH.flatMap((white, ply) => {
+  const mark = markOf(ply);
+  if (!mark) return [];
+  const dot = document.createElement("i");
+  dot.className = mark;
+  dot.style.left = `${plyX(ply)}%`;
+  dot.style.top = `${100 - white}%`;
+  find(".dots").append(dot);
+  return [{ dot, ply }];
+});
+
 let shownStep = -1;
+let shownPly = 0;
 
 /** The moves and the evaluation change once the piece has landed. */
 function showStep(step: number): void {
   const index = Math.floor(step + 0.35);
   if (index === shownStep) return;
   shownStep = index;
-  const { white, eval: text } = STEPS[index]!;
-  share.style.width = `${white}%`;
+  const { eval: text, label, ply } = STEPS[index]!;
+  // The graph is of the game: it waits at the mistake while the board shows something else.
+  shownPly = ply ?? MISTAKE;
+  played.setAttribute("width", String((plyX(shownPly) / 100) * GRAPH_WIDTH));
+  for (const { dot, ply: at } of dots) dot.classList.toggle("shown", at <= shownPly);
   score.textContent = text;
-  const items = recentMoves(index).map(({ label, idea }, i, all) => {
+  for (const element of seen) element.textContent = label ?? "";
+  const items = recentMoves(index).map(({ label, idea, mark }, i, list) => {
     const item = document.createElement("li");
     item.textContent = label;
-    item.classList.toggle("now", i === all.length - 1);
+    if (mark) {
+      const symbol = document.createElement("b");
+      symbol.className = mark;
+      symbol.textContent = SYMBOL[mark];
+      item.append(symbol);
+    }
+    item.classList.toggle("now", i === list.length - 1);
     item.classList.toggle("idea", idea);
     return item;
   });
   moves.replaceChildren(...items);
 }
 
-function showBadge(scene: Scene, at: number): void {
-  const shown = between(at, 3.8, 3.95) * (1 - between(at, 6.25, 6.35));
-  badge.style.opacity = String(shown);
-  if (shown === 0) return;
-  const { x, y } = scene.project(B5, 1.25);
-  badge.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${0.6 + 0.4 * smooth(shown)})`;
+const badges = marksOf(track(STEPS)).map(({ step, square, mark }) => {
+  const element = document.createElement("span");
+  element.className = mark;
+  element.textContent = SYMBOL[mark];
+  find(".badges").append(element);
+  return { element, step, square };
+});
+
+/** The mark of a move stands on its piece for a couple of moves; the mistake's, until it is taken back. */
+function showBadges(scene: Scene, step: number): void {
+  for (const { element, step: from, square } of badges) {
+    const until = from === MISTAKE ? from + 0.1 : from + 2.2;
+    const shown = between(step, from - 0.25, from - 0.02) * (1 - between(step, until, until + 0.3));
+    element.style.opacity = String(shown);
+    if (shown === 0) continue;
+    const { x, y } = scene.project(square, 1.3);
+    element.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${0.5 + 0.5 * smooth(shown)})`;
+  }
 }
 
 function start(scene: Scene): void {
+  const player = new Player();
   let at = -1;
   let last = 0;
   let queued = false;
 
-  const goal = () => {
-    const room = story.offsetHeight - stage.offsetHeight;
-    return clamp(-story.getBoundingClientRect().top / room) * LENGTH;
-  };
+  const room = () => story.offsetHeight - stage.offsetHeight;
+  const scrolled = () => clamp(-story.getBoundingClientRect().top / room()) * LENGTH;
+  /** Exact position while a part plays: the page's scroll is rounded to pixels. */
+  let lead = 0;
 
   function frame(now: number): void {
     queued = false;
-    const wanted = goal();
-    // The board follows the scroll with a little weight, unless the visitor asked for no motion.
-    const pull = at < 0 || still.matches ? 1 : 1 - Math.exp((-Math.min(now - last, 50) / 1000) * 9);
+    const seconds = Math.min(now - last, 50) / 1000;
     last = now;
-    at += (wanted - Math.max(at, 0)) * pull + (at < 0 ? -at : 0);
-    if (Math.abs(wanted - at) < 0.0008) at = wanted;
+    if (player.playing) {
+      lead = player.advance(lead, seconds, still.matches);
+      scrollTo({ top: story.offsetTop + (lead / LENGTH) * room(), behavior: "instant" });
+    } else if (Math.abs(scrolled() - lead) > 0.01) lead = scrolled();
+    // The board follows the scroll with a little weight, unless the visitor asked for no motion.
+    if (at < 0 || still.matches) at = lead;
+    else at += (lead - at) * (1 - Math.exp(-seconds * 9));
+    if (Math.abs(lead - at) < 0.0008) at = lead;
+
+    const step = stepAt(at);
     scene.render(at, still.matches);
     showTexts(at);
-    showStep(stepAt(at));
-    showBadge(scene, at);
-    const playing = smooth(between(at, 0.7, 0.9)) * (1 - smooth(between(at, 10.9, 11.1)));
-    boardState.style.opacity = String(playing);
-    if (at !== wanted) request();
+    showStep(step);
+    showBadges(scene, step);
+    boardState.style.opacity = String(smooth(between(at, 0.8, 1)) * (1 - smooth(between(at, 13.4, 13.6))));
+    const next = Player.after(lead);
+    nextButton.disabled = next === null;
+    backButton.disabled = lead < 0.05;
+    nextName.textContent = next?.name ?? PARTS.at(-1)!.name;
+    if (at !== lead || player.playing) request();
   }
 
   function request(): void {
@@ -112,6 +225,26 @@ function start(scene: Scene): void {
     });
   }
 
+  const go = (direction: "next" | "back") => {
+    player[direction](lead);
+    request();
+  };
+  nextButton.addEventListener("click", () => go("next"));
+  backButton.addEventListener("click", () => go("back"));
+  addEventListener("keydown", (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key === "ArrowRight") go("next");
+    else if (event.key === "ArrowLeft") go("back");
+    else {
+      // Any other key may scroll the page, except the ones that press a button.
+      if (event.key !== "Enter" && event.key !== " " && event.key !== "Tab") player.stop();
+      return;
+    }
+    event.preventDefault();
+  });
+  // Scrolling by hand takes over.
+  for (const type of ["wheel", "touchmove"]) addEventListener(type, () => player.stop(), { passive: true });
+
   new ResizeObserver(() => {
     scene.resize(stage.clientWidth, stage.clientHeight);
     request();
@@ -121,7 +254,7 @@ function start(scene: Scene): void {
 }
 
 try {
-  start(createScene(find<HTMLCanvasElement>("canvas")));
+  start(createScene(canvas));
 } catch (error) {
   console.warn("No 3D here, showing the page as text", error);
   document.documentElement.classList.add("plain");

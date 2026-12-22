@@ -51,12 +51,16 @@ export interface Piece {
 }
 
 /** Labels of the last moves that led to a step, oldest first; `idea` marks the better line. */
-export function recentMoves(index: number, count = 4): { label: string; idea: boolean }[] {
+export function recentMoves(index: number, count = 4): { label: string; idea: boolean; mark: Mark | null }[] {
   const { ply, fen } = STEPS[index]!;
   // While a line is taken back, the moves still on the board are the ones up to this position.
   const line = instead.slice(0, instead.findIndex((step) => step.fen === fen) + 1);
   const played = ply !== null ? main.slice(1, ply + 1) : line.length > 0 ? line : main.slice(1, MISTAKE);
-  return played.slice(-count).map((step) => ({ label: step.label!, idea: step.ply === null }));
+  return played.slice(-count).map((step) => ({
+    label: step.label!,
+    idea: step.ply === null,
+    mark: step.ply === null ? null : markOf(step.ply),
+  }));
 }
 
 /** Pieces by square: file + 8 * row, row 0 being the eighth rank as in FEN. */
@@ -133,18 +137,25 @@ export function sample(points: Track, at: number, ease: (t: number) => number = 
 }
 
 /** Length of the story, in screens of scroll. */
-export const LENGTH = 11.6;
+export const LENGTH = 15.8;
 
 const STEP_TRACK: Track = [
-  [0.7, 0],
-  [3.7, AT_MISTAKE],
-  [6.3, AT_MISTAKE],
-  [6.55, AT_LINE_START],
-  [7.5, AT_LINE_END],
-  [7.8, AT_LINE_END],
-  [8.25, AT_BACK],
-  [8.5, AT_BACK],
-  [10.7, AT_END],
+  [0.8, 0],
+  // It slows down at the moves Stockfish marks: 3...Bg4 and 6...Nf6.
+  [1.75, 6],
+  [2.15, 6.1],
+  [2.95, 12],
+  [3.35, 12.1],
+  [3.9, AT_MISTAKE - 1],
+  [4.2, AT_MISTAKE - 1],
+  [4.5, AT_MISTAKE],
+  [7.4, AT_MISTAKE],
+  [7.65, AT_LINE_START],
+  [8.55, AT_LINE_END],
+  [8.75, AT_LINE_END],
+  [9.15, AT_BACK],
+  [9.3, AT_BACK],
+  [11.6, AT_END],
 ];
 
 /** Where the board is at `at` screens of scroll: 3.5 is halfway through the fourth step. */
@@ -152,3 +163,24 @@ export const stepAt = (at: number) => sample(STEP_TRACK, at, (t) => t);
 
 /** 0-1 progress of `at` between two points. */
 export const between = (at: number, from: number, to: number) => clamp((at - from) / (to - from));
+
+/** "b8" as file + 8 * row. */
+export const squareOf = (name: string) => name.charCodeAt(0) - 97 + 8 * (8 - Number(name[1]));
+
+export type Mark = "inaccuracy" | "mistake" | "blunder";
+
+/** The moves of the game that Stockfish marks: at which step, and on which square the piece is. */
+export function marksOf(placements: readonly Placement[]): { step: number; square: number; mark: Mark }[] {
+  return game.moves.flatMap(({ mark }, i) => {
+    if (!mark) return [];
+    const ply = i + 1;
+    const step = ply <= MISTAKE ? ply : AT_BACK + ply - MISTAKE;
+    const before = new Map([...placements[step - 1]!].map(([square, piece]) => [piece.id, square]));
+    const moved = [...placements[step]!].find(([square, piece]) => before.get(piece.id) !== square);
+    return moved ? [{ step, square: moved[0], mark: mark as Mark }] : [];
+  });
+}
+
+/** White's winning chances after each ply of the game, for the graph. */
+export const GRAPH: readonly number[] = main.map((step) => step.white);
+export const markOf = (ply: number) => (game.moves[ply - 1]?.mark ?? null) as Mark | null;

@@ -61,7 +61,7 @@ a {
 
 /* The story: a tall section, and a screen that stays while it goes by. */
 .story {
-  height: calc(var(--length) * var(--screen, 75vh) + 100vh);
+  height: calc(var(--length) * var(--screen, 62vh) + 100vh);
 }
 
 .stage {
@@ -143,33 +143,165 @@ a {
   text-wrap: pretty;
 }
 
-.chat > p {
-  margin-bottom: 0.9rem;
-  font-size: 1.05rem;
-  color: var(--text);
+/* The chat of the app, with its own colours. */
+.chat {
+  position: absolute;
+  top: 5rem;
+  bottom: 11.5rem;
+  left: var(--edge);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(34vw, 29rem);
+  max-height: 34rem;
+  border: 1px solid rgb(255 255 255 / 11%);
+  border-radius: 10px;
+  background: #101113;
+  overflow: hidden;
 }
 
-.chat > .asked {
-  width: fit-content;
-  margin-left: auto;
-  padding: 0.55rem 0.95rem;
-  border-radius: 14px;
-  background: #22252b;
-}
-
-.asked span::after {
-  content: attr(data-rest);
-  visibility: hidden;
-}
-
-.chat > .did {
-  font-size: 0.88rem;
+.chat-head {
+  display: grid;
+  flex: none;
+  padding: 0.7rem 1.1rem;
+  border-bottom: 1px solid rgb(255 255 255 / 9%);
+  font-size: 0.85rem;
+  line-height: 1.45;
   color: var(--muted);
 }
 
-.chat b {
+.chat-head b {
+  font-size: 0.95rem;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.chat-head b::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+  background: #4ade80;
+  vertical-align: 0.1em;
+}
+
+/* New messages push the old ones up, as in any chat. */
+.log {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+  padding: 1rem 1.1rem;
+  overflow: hidden;
+}
+
+.log p {
+  flex: none;
+  font-size: 1rem;
+  text-wrap: pretty;
+}
+
+.log b {
   font-weight: 650;
   color: #a3b4ff;
+}
+
+.log .asked {
+  align-self: end;
+  padding: 0.5rem 0.9rem;
+  border-radius: 14px;
+  background: #24272d;
+}
+
+.log .did {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.ask {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0.7rem 0.7rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.9rem;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 10px;
+  background: #17191c;
+  font-size: 1rem;
+}
+
+.typing:empty::after {
+  content: "Ask about this game...";
+  color: #77756f;
+}
+
+.typed .typing::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1.1em;
+  margin-left: 1px;
+  background: var(--text);
+  vertical-align: -0.2em;
+}
+
+.send {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 6px;
+  background: #292c32;
+  color: #8b8982;
+}
+
+.send::before {
+  content: "↑";
+}
+
+.typed .send {
+  background: #4d6bf0;
+  color: #fff;
+}
+
+.app {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 1.4rem;
+  justify-items: center;
+  margin: 0;
+  padding: 4.6rem var(--edge) 5.2rem;
+}
+
+.app figcaption {
+  text-align: center;
+}
+
+.app h2 {
+  margin: 0 0 0.5rem;
+  font: 400 clamp(2rem, 3.6vw, 3.6rem) / 1.05 var(--poster);
+}
+
+.app p {
+  color: #d5d1c7;
+}
+
+.app img {
+  max-width: 100%;
+  height: auto;
+  max-height: 100%;
+  width: auto;
+  min-height: 0;
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-radius: 10px;
+  box-shadow: 0 30px 80px rgb(0 0 0 / 60%);
+  object-fit: contain;
 }
 
 .closing {
@@ -205,7 +337,7 @@ a {
   background: #e6bf80;
 }
 
-.badge {
+.badges span {
   position: absolute;
   top: 0;
   left: 0;
@@ -215,21 +347,35 @@ a {
   place-items: center;
   border: 2px solid var(--text);
   border-radius: 50%;
-  background: #d9822b;
+  background: var(--mark);
+  font-size: 1.05rem;
   font-weight: 800;
+  color: #fff;
   opacity: 0;
 }
 
-/* The last moves and the app's evaluation bar: how much of it is light is White's share. */
+.inaccuracy {
+  --mark: #2f8fc7;
+}
+
+.mistake {
+  --mark: #d9822b;
+}
+
+.blunder {
+  --mark: #dc3f3c;
+}
+
+/* The app's evaluation graph (light is White's share) and the last moves. */
 .board-state {
   position: absolute;
-  bottom: 2rem;
+  bottom: 1.8rem;
   left: var(--edge);
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 0.6rem 0.9rem;
+  gap: 0.7rem 1rem;
   align-items: center;
-  width: min(33vw, 25rem);
+  width: min(34vw, 29rem);
   font-size: 0.95rem;
   font-variant-numeric: tabular-nums;
 }
@@ -238,15 +384,56 @@ a {
   font-weight: 650;
 }
 
+.graph,
+.dots {
+  grid-area: 1 / 1 / 2 / -1;
+  width: 100%;
+  height: 5rem;
+}
+
+.graph {
+  border-radius: 6px;
+  background: #1d2632;
+}
+
+.graph path {
+  fill: #c9bfab;
+}
+
+.dots {
+  position: relative;
+}
+
+.dots i {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid #101113;
+  border-radius: 50%;
+  background: var(--mark);
+  scale: 0;
+  translate: -50% -50%;
+  transition: scale 0.25s ease-out;
+}
+
+.dots .shown {
+  scale: 1;
+}
+
 .moves {
   display: flex;
-  grid-column: 1 / -1;
   gap: 1rem;
   margin: 0;
   padding: 0;
   color: #8b8982;
   list-style: none;
   white-space: nowrap;
+  overflow: hidden;
+}
+
+.moves b {
+  margin-left: 0.2rem;
+  color: color-mix(in srgb, var(--mark), white 25%);
 }
 
 .moves .now {
@@ -258,19 +445,54 @@ a {
   color: #4ade80;
 }
 
-.eval {
-  position: relative;
-  height: 8px;
-  border-radius: 4px;
-  background: #2f4660;
-  overflow: hidden;
+.parts {
+  position: fixed;
+  z-index: 5;
+  right: var(--edge);
+  bottom: 1.6rem;
+  display: flex;
+  gap: 0.4rem;
 }
 
-.share {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: #e6d9bf;
-  transition: width 0.35s ease-out;
+.parts button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: 2.3rem;
+  padding: 0 0.8rem;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 6px;
+  background: rgb(16 17 19 / 85%);
+  font: 600 0.92rem / 1 inherit;
+  font-family: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.parts button:hover:not(:disabled) {
+  border-color: rgb(255 255 255 / 34%);
+  background: #1d1f23;
+}
+
+.parts button:disabled {
+  visibility: hidden;
+}
+
+.back::before {
+  content: "←";
+}
+
+.next::after {
+  content: "→";
+}
+
+kbd {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 4px;
+  font: inherit;
+  color: var(--text);
 }
 
 @media (max-aspect-ratio: 9 / 10) {
@@ -286,7 +508,7 @@ a {
   .intro {
     position: absolute;
     inset: auto 0 0;
-    padding: 6rem var(--edge) 1.6rem;
+    padding: 6rem var(--edge) 4.8rem;
     background: linear-gradient(transparent, rgb(11 12 14 / 90%) 40%);
   }
 
@@ -321,9 +543,52 @@ a {
     font-size: 1rem;
   }
 
-  .chat > p {
-    margin-bottom: 0.55rem;
-    font-size: 0.93rem;
+  .chat {
+    top: 4rem;
+    right: var(--edge);
+    bottom: auto;
+    width: auto;
+    height: 39svh;
+  }
+
+  .chat-head {
+    padding: 0.5rem 0.9rem;
+  }
+
+  .log {
+    gap: 0.5rem;
+    padding: 0.7rem 0.9rem;
+  }
+
+  .log p {
+    font-size: 0.92rem;
+    line-height: 1.42;
+  }
+
+  .log .did {
+    font-size: 0.8rem;
+  }
+
+  .app {
+    align-content: center;
+    grid-template-rows: auto auto;
+  }
+
+  .finale {
+    padding-bottom: 5rem;
+  }
+
+  .graph,
+  .dots {
+    height: 3rem;
+  }
+
+  .parts {
+    bottom: 1rem;
+  }
+
+  .moves li:nth-last-child(4) {
+    display: none;
   }
 
   .board-state {
@@ -331,13 +596,13 @@ a {
     bottom: 0;
     left: 0;
     width: auto;
-    padding: 3.5rem var(--edge) 1.4rem;
+    padding: 3rem var(--edge) 4.2rem;
     background: linear-gradient(transparent, rgb(11 12 14 / 90%) 50%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .share {
+  .dots i {
     transition: none;
   }
 }
@@ -355,7 +620,7 @@ a {
   padding: 6rem var(--edge) 4rem;
 }
 
-.plain .stage :is(canvas, .badge, .board-state, .cue, .chat) {
+.plain :is(canvas, .badges, .board-state, .cue, .chat, .parts) {
   display: none;
 }
 
@@ -363,7 +628,7 @@ a {
   opacity: 1;
 }
 
-.plain .stage :is(.title, .intro, .intro p, .beat, .finale) {
+.plain .stage :is(.title, .intro, .intro p, .beat, .app, .app figcaption, .finale) {
   position: static;
   width: auto;
   margin-bottom: 1.5rem;
@@ -388,4 +653,8 @@ a {
 
 .plain .finale > p {
   margin: 0 0 1.3rem;
+}
+
+.plain .app {
+  display: block;
 }
