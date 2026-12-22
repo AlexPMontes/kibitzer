@@ -51,7 +51,11 @@
   border-radius: 4px;
   background: var(--bg);
   color: var(--text);
-  font: 0.85rem/1.45 ui-monospace, "SF Mono", Menlo, monospace;
+  font:
+    0.85rem/1.45 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
 }
 
 .textarea:focus {
@@ -170,4 +174,119 @@
   grid-column: 1 / -1;
   color: var(--text-muted);
   font-size: 0.85rem;
+}
+
+.error + .chessCom {
+  margin-top: 1rem;
+}
+
+.chessCom {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+
+/* The page stays short: the games scroll, the other ways to open one are still in reach. */
+.chessCom .list {
+  max-height: 26rem;
+  overflow-y: auto;
+}
+
+.user {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-weight: 600;
+  object-fit: cover;
+}
+
+.username {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.site {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.usernameRow {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.side {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.55rem;
+  border: 1px solid var(--text-muted);
+  border-radius: 2px;
+}
+
+.white {
+  background: #f0f0f0;
+}
+
+.black {
+  background: #111;
+}
+
+.win {
+  color: #81b64c;
+}
+
+.loss {
+  color: #e0655f;
+}
+
+.more {
+  align-self: center;
+  padding: 0.45rem 1.2rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.more:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.more:disabled {
+  opacity: 0.45;
+  cursor: default;
 }

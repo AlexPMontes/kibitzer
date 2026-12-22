@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { MAX_PGN_MESSAGE_LENGTH, type GameSummary } from "../../shared/protocol.ts";
 import { useAppStore } from "../store.ts";
+import { ChessComSection } from "./ChessComSection.tsx";
 import styles from "./GamesScreen.module.css";
 
 const SAMPLE_ID = "sample";
@@ -46,9 +47,17 @@ export function GamesScreen() {
         )}
       </header>
 
+      {notice && (
+        <p className={styles.error} role="alert">
+          {notice}
+        </p>
+      )}
+
+      <ChessComSection />
+
       <form className={styles.paste} onSubmit={submit}>
         <label htmlFor="pgn" className={styles.label}>
-          Paste a game
+          Or paste a game
         </label>
         <textarea
           id="pgn"
@@ -59,24 +68,19 @@ export function GamesScreen() {
           maxLength={MAX_PGN_MESSAGE_LENGTH}
           spellCheck={false}
           placeholder={'[White "You"]\n[Black "Opponent"]\n\n1. e4 e5 2. Nf3 Nc6 …'}
-          rows={9}
+          rows={5}
         />
         <p className={styles.hint}>
           On chess.com: Share → PGN. On lichess: Share & export → PGN. Your games stay on this computer.
         </p>
-        {notice && (
-          <p className={styles.error} role="alert">
-            {notice}
-          </p>
-        )}
         <button type="submit" className={styles.analyse} disabled={pgn.trim() === "" || offline || opening}>
           {opening ? "Opening…" : "Analyse"}
         </button>
       </form>
 
       {games.length > 0 && (
-        <section className={styles.recent} aria-label="Recent games">
-          <h2 className={styles.subtitle}>Recent games</h2>
+        <section className={styles.recent} aria-label="Opened games">
+          <h2 className={styles.subtitle}>Opened games</h2>
           <ul className={styles.list}>
             {games.map((game) => (
               <li key={game.id}>

@@ -6,11 +6,13 @@ import {
   ServerMessage,
   type AnalysisState,
   type ChatModel,
+  type ChessComGames,
   type ClientMessage,
   type GameSummary,
   type OpenGame,
   type Orientation,
   type PositionAnalysis,
+  type Settings,
 } from "../shared/protocol.ts";
 import {
   applyLocalMove,
@@ -45,6 +47,14 @@ interface AppState {
   readonly opening: boolean;
   /** Why the last import or open failed, shown on the games screen. */
   readonly gameNotice: string | null;
+  /** The user's chess.com name, remembered by the server. */
+  readonly chessComUser: string | null;
+  readonly chessComAvatar: string | null;
+  /** The user's games on chess.com, once listed. */
+  readonly chessCom: ChessComGames | null;
+  readonly chessComLoading: boolean;
+  /** Why the last listing failed. */
+  readonly chessComNotice: string | null;
   readonly board: LocalBoard;
   /**
    * A variation that just arrived is played move by move before the board settles on its last
@@ -77,6 +87,11 @@ interface AppState {
   setModel(model: ChatModel): void;
   importGame(pgn: string): void;
   openGame(id: string): void;
+  /** Lists the last `count` games of a chess.com player: the user's, from then on. */
+  listChessCom(username: string, count: number): void;
+  /** Forgets why the last listing failed. */
+  clearChessComNotice(): void;
+  openChessComGame(id: string): void;
   flipBoard(): void;
   showScreen(screen: Screen): void;
 }
@@ -100,6 +115,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
   games: [],
   opening: false,
   gameNotice: null,
+  chessComUser: null,
+  chessComAvatar: null,
+  chessCom: null,
+  chessComLoading: false,
+  chessComNotice: null,
   board: INITIAL_LOCAL_BOARD,
   playback: null,
   chat: EMPTY_CHAT,
@@ -114,6 +134,19 @@ export const useAppStore = create<AppState>()((set, get) => ({
     if (get().status !== "open") return;
     set({ opening: true, gameNotice: null });
     sendMessage({ type: "game.open", id });
+  },
+  listChessCom(username, count) {
+    if (get().status !== "open" || get().chessComLoading) return;
+    set({ chessComLoading: true, chessComNotice: null });
+    sendMessage({ type: "chesscom.list", username, count });
+  },
+  clearChessComNotice() {
+    set({ chessComNotice: null });
+  },
+  openChessComGame(id) {
+    if (get().status !== "open") return;
+    set({ opening: true, gameNotice: null });
+    sendMessage({ type: "chesscom.open", id });
   },
   flipBoard() {
     const { gameId, orientation } = get();
@@ -221,6 +254,16 @@ function openGameState(open: OpenGame) {
   };
 }
 
+function isSameUser(a: string | null, b: string | null): boolean {
+  return a?.toLowerCase() === b?.toLowerCase();
+}
+
+function settingsState({ model, chessComUser }: Settings) {
+  const same = isSameUser(chessComUser, useAppStore.getState().chessComUser);
+  // Another tab may have changed the player: their games and picture have to be asked for again.
+  return { model, chessComUser, ...(same ? {} : { chessComAvatar: null, chessCom: null }) };
+}
+
 function handleMessage(data: unknown): void {
   let json: unknown;
   try {
@@ -241,7 +284,10 @@ function handleMessage(data: unknown): void {
       useAppStore.setState({
         ...openGameState(message),
         clientId: message.clientId,
-        model: message.settings.model,
+        ...settingsState(message.settings),
+        // The server may have restarted: list again rather than wait for an answer or open old ids.
+        chessCom: null,
+        chessComLoading: false,
         games: message.games,
         opening: false,
         // Until the user has a game of their own, start where they can paste one.
@@ -281,6 +327,19 @@ function handleMessage(data: unknown): void {
     case "games.list":
       useAppStore.setState({ games: message.games });
       break;
+    case "chesscom.games": {
+      const { type: _type, ...chessCom } = message;
+      useAppStore.setState({ chessCom, chessComLoading: false });
+      break;
+    }
+    case "chesscom.avatar":
+      if (isSameUser(message.username, useAppStore.getState().chessComUser)) {
+        useAppStore.setState({ chessComAvatar: message.avatar });
+      }
+      break;
+    case "chesscom.failed":
+      useAppStore.setState({ chessComLoading: false, chessComNotice: message.reason });
+      break;
     case "game.orientation":
       if (message.gameId === useAppStore.getState().gameId) useAppStore.setState({ orientation: message.orientation });
       break;
@@ -288,7 +347,7 @@ function handleMessage(data: unknown): void {
       useAppStore.setState({ opening: false, gameNotice: message.reason });
       break;
     case "settings.state":
-      useAppStore.setState({ model: message.settings.model });
+      useAppStore.setState(settingsState(message.settings));
       break;
     case "board.state": {
       const { board, clientId, gameId } = useAppStore.getState();

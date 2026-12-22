@@ -78,6 +78,50 @@ export const GameSummary = z.object({
 });
 export type GameSummary = z.infer<typeof GameSummary>;
 
+/** A chess.com username, as chess.com allows them. */
+export const ChessComUsername = z.string().regex(/^[A-Za-z0-9_-]{2,30}$/);
+
+/** Games listed at first, and added by each "Load more". */
+export const CHESSCOM_PAGE_SIZE = 50;
+
+const ChessComPlayer = z.object({ name: z.string(), rating: z.number().nullable() });
+
+/** One of the user's games on chess.com. It joins the saved games when they open it. */
+export const ChessComGame = z.object({
+  id: z.string(),
+  white: ChessComPlayer,
+  black: ChessComPlayer,
+  /** The side the user played. */
+  side: Orientation,
+  winner: Orientation.nullable(),
+  /** Epoch ms. */
+  endedAt: z.number(),
+  /** "bullet", "blitz", "rapid" or "daily". */
+  timeClass: z.string(),
+  /** As chess.com writes it: "600", "180+2", "1/86400". */
+  timeControl: z.string(),
+});
+export type ChessComGame = z.infer<typeof ChessComGame>;
+
+export const ChessComGames = z.object({
+  username: z.string(),
+  /** Most recent first. */
+  games: z.array(ChessComGame),
+  /** How many games of other variants were left out. */
+  hidden: z.number().int(),
+  hasMore: z.boolean(),
+  /** Why these are the games saved last time instead of chess.com's, or null if up to date. */
+  stale: z.string().nullable(),
+});
+export type ChessComGames = z.infer<typeof ChessComGames>;
+
+export const Settings = z.object({
+  model: ChatModel,
+  /** The user's chess.com name, once chess.com has recognised it. */
+  chessComUser: ChessComUsername.nullable(),
+});
+export type Settings = z.infer<typeof Settings>;
+
 /** An engine evaluation from White's point of view (see shared/classify.ts). */
 export const Evaluation = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("cp"), cp: z.number().int() }),
@@ -162,6 +206,14 @@ export const ClientMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("game.import"), pgn: z.string() }),
   /** Open a saved game in every tab. */
   z.object({ type: z.literal("game.open"), id: GameId }),
+  /** List the last `count` games of a chess.com player, who is the user from then on. */
+  z.object({
+    type: z.literal("chesscom.list"),
+    username: ChessComUsername,
+    count: z.number().int().min(1).max(10_000),
+  }),
+  /** Save a listed chess.com game (if new) and open it in every tab. */
+  z.object({ type: z.literal("chesscom.open"), id: z.string().max(64) }),
   z.object({ type: z.literal("game.setOrientation"), gameId: GameId, orientation: Orientation }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessage>;
@@ -171,7 +223,7 @@ export const ServerMessage = z.discriminatedUnion("type", [
     type: z.literal("hello"),
     clientId: z.string(),
     ...OpenGame.shape,
-    settings: z.object({ model: ChatModel }),
+    settings: Settings,
     games: z.array(GameSummary),
   }),
   /** Another game was opened (by this tab or another one): every tab switches to it. */
@@ -183,9 +235,14 @@ export const ServerMessage = z.discriminatedUnion("type", [
   /** Stockfish evaluated a position the board shows outside the game. */
   z.object({ type: z.literal("position.eval"), gameId: GameId, ...PositionEvaluation.shape }),
   z.object({ type: z.literal("analysis.failed"), gameId: GameId, reason: z.string() }),
-  /** Sent only to the client whose game.import or game.open failed. */
+  /** Sent only to the client that asked with chesscom.list. */
+  z.object({ type: z.literal("chesscom.games"), ...ChessComGames.shape }),
+  /** The player's picture as a data URL, or null if they have none. Follows chesscom.games. */
+  z.object({ type: z.literal("chesscom.avatar"), username: z.string(), avatar: z.string().nullable() }),
+  z.object({ type: z.literal("chesscom.failed"), reason: z.string() }),
+  /** Sent only to the client whose game.import, game.open or chesscom.open failed. */
   z.object({ type: z.literal("game.rejected"), reason: z.string() }),
-  z.object({ type: z.literal("settings.state"), settings: z.object({ model: ChatModel }) }),
+  z.object({ type: z.literal("settings.state"), settings: Settings }),
   z.object({
     type: z.literal("board.state"),
     board: BoardState,

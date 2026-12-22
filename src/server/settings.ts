@@ -1,13 +1,9 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { z } from "zod";
-import { ChatModel, DEFAULT_CHAT_MODEL } from "../shared/protocol.ts";
+import { DEFAULT_CHAT_MODEL, Settings } from "../shared/protocol.ts";
 
-const SettingsFile = z.object({ model: ChatModel }).partial();
-
-export interface Settings {
-  readonly model: ChatModel;
-}
+const SettingsFile = Settings.partial();
 
 /** The user's preferences, remembered across restarts in a small JSON file. */
 export class SettingsStore {
@@ -19,7 +15,10 @@ export class SettingsStore {
     this.#settings = settings;
   }
 
-  static async load(file: string, defaults: Settings = { model: DEFAULT_CHAT_MODEL }): Promise<SettingsStore> {
+  static async load(
+    file: string,
+    defaults: Settings = { model: DEFAULT_CHAT_MODEL, chessComUser: null },
+  ): Promise<SettingsStore> {
     let stored: z.infer<typeof SettingsFile> = {};
     try {
       const parsed = SettingsFile.safeParse(JSON.parse(await readFile(file, "utf8")));
@@ -28,7 +27,10 @@ export class SettingsStore {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn(`could not read ${file}`, error);
     }
-    return new SettingsStore(file, { model: stored.model ?? defaults.model });
+    return new SettingsStore(file, {
+      model: stored.model ?? defaults.model,
+      chessComUser: stored.chessComUser ?? defaults.chessComUser,
+    });
   }
 
   get current(): Settings {

@@ -274,7 +274,7 @@ describe("saved conversation, new conversation and model", () => {
     client.send({ type: "settings.setModel", model: "opus" });
     expect(await collectUntil(client, (m) => m.type === "settings.state")).toContainEqual({
       type: "settings.state",
-      settings: { model: "opus" },
+      settings: { model: "opus", chessComUser: null },
     });
     await ask(client, "two");
     expect(argAfter(argsList[0]!, "--model")).toBe("sonnet");

@@ -7,6 +7,7 @@ import {
   ClientMessage,
   DEFAULT_CHAT_MODEL,
   type ChatModel,
+  type ChessComGame,
   type OpenGame,
   type Orientation,
   type ServerMessage,
@@ -15,6 +16,7 @@ import type { Color } from "../shared/game.ts";
 import { BoardStore } from "./boardStore.ts";
 import { createBoardToolHandlers } from "./boardTools.ts";
 import { GameAnalysis } from "./analysis/gameAnalysis.ts";
+import { ChessComClient, ChessComError, type ApiGame } from "./chesscom/client.ts";
 import { ViewEvaluator } from "./analysis/viewEvaluator.ts";
 import { SUMMARY_REQUEST_TEXT, summaryInstruction } from "./claude/summary.ts";
 import { EVALUATE_NODES } from "./engine/evaluate.ts";
@@ -47,6 +49,8 @@ export interface ServerOptions {
   readonly engineNodes?: number;
   /** Analyse every position of the open game in the background (default: true). */
   readonly analyseGames?: boolean;
+  /** Replaces the network (chess.com) in tests. */
+  readonly fetch?: typeof fetch;
   /** Replaces the real `claude` process in tests. */
   readonly runClaudeTurn?: typeof runClaudeTurn;
 }
@@ -86,6 +90,20 @@ function send(socket: WebSocket, message: ServerMessage): void {
   if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
 }
 
+function listedGame(game: ApiGame, username: string): ChessComGame {
+  const player = ({ username: name, rating }: ApiGame["white"]) => ({ name, rating: rating ?? null });
+  return {
+    id: game.uuid,
+    white: player(game.white),
+    black: player(game.black),
+    side: game.white.username.toLowerCase() === username.toLowerCase() ? "white" : "black",
+    winner: game.white.result === "win" ? "white" : game.black.result === "win" ? "black" : null,
+    endedAt: game.end_time * 1000,
+    timeClass: game.time_class,
+    timeControl: game.time_control,
+  };
+}
+
 /** The game opened last, or the sample if that game's file is gone or unreadable. */
 async function openLastGame(library: GameLibrary): Promise<LoadedGame> {
   try {
@@ -99,8 +117,16 @@ async function openLastGame(library: GameLibrary): Promise<LoadedGame> {
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
   const settings = await SettingsStore.load(join(kibitzerHome(), "settings.json"), {
     model: options.model ?? DEFAULT_CHAT_MODEL,
+    chessComUser: null,
   });
   const library = await GameLibrary.load(join(kibitzerHome(), "games"));
+  library.setUsername(settings.current.chessComUser);
+  const chessCom = new ChessComClient({
+    dir: join(kibitzerHome(), "chesscom"),
+    ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+  });
+  /** PGNs of the chess.com games listed since the server started, by id. */
+  const listedPgns = new Map<string, string>();
 
   const engineNodes = options.engineNodes ?? EVALUATE_NODES;
   // Engines start on first use (the analysis of the open game, or Claude's first question).
@@ -245,6 +271,40 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     });
   }
 
+  async function listChessComGames(socket: WebSocket, username: string, count: number): Promise<void> {
+    try {
+      const { games, ...rest } = await chessCom.games(username, count);
+      for (const game of games) listedPgns.set(game.uuid, game.pgn!);
+      if (settings.current.chessComUser?.toLowerCase() !== username.toLowerCase()) {
+        broadcast({ type: "settings.state", settings: await settings.update({ chessComUser: username }) });
+        library.setUsername(username);
+        recogniseSide();
+      }
+      send(socket, { type: "chesscom.games", username, games: games.map((game) => listedGame(game, username)), ...rest });
+      send(socket, { type: "chesscom.avatar", username, avatar: await chessCom.avatar(username) });
+    } catch (error) {
+      if (!(error instanceof ChessComError)) console.error("could not list the chess.com games", error);
+      const reason = error instanceof ChessComError ? error.message : "Could not list your chess.com games.";
+      send(socket, { type: "chesscom.failed", reason });
+    }
+  }
+
+  /** The open game's side may be known now that the user's name is. */
+  function recogniseSide(): void {
+    switching = switching.then(async () => {
+      if (active.side !== null || active.id === SAMPLE_GAME_ID) return;
+      try {
+        const { side, orientation } = await library.open(active.id);
+        if (side === null) return;
+        active.side = side;
+        active.orientation = orientation;
+        broadcast({ type: "game.orientation", gameId: active.id, orientation });
+      } catch (error) {
+        console.warn("could not look up the user's side in the open game", error);
+      }
+    });
+  }
+
   wss.on("connection", (socket) => {
     const clientId = randomUUID();
     clients.add(socket);
@@ -321,6 +381,16 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
           openGame(socket, () => {
             if (!library.has(message.id)) throw new PgnImportError("That game is not saved anymore.");
             return Promise.resolve(message.id);
+          });
+          break;
+        case "chesscom.list":
+          void listChessComGames(socket, message.username, message.count);
+          break;
+        case "chesscom.open":
+          openGame(socket, async () => {
+            const pgn = listedPgns.get(message.id);
+            if (pgn === undefined) throw new PgnImportError("Refresh your chess.com games and open it again.");
+            return library.import(pgn);
           });
           break;
         case "game.setOrientation": {
