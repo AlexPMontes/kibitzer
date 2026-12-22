@@ -398,3 +398,39 @@ Findings:
 - **Decision: Sonnet stays the default.** Same accuracy, cheaper, and as fast or faster except on
   the summary. Opus writes slightly richer explanations (move 9: why the exchange of queens also
   unpins f6) and stays one click away.
+
+Correction: the script took Claude's reply from the `result` message, which only keeps the text
+after the last tool call. Both models usually call their tools before writing, so the replies
+read above were whole, but the Links column could undercount; the script now joins all the text.
+
+## Step 11 follow-up: a faster summary (2026-12-22)
+
+The summary was the slowest message (Sonnet 14.7 s to the first token) and the one a demo shows
+first. Each candidate now carries what Sonnet used to fetch with tools before writing: what the
+move did, what it left hanging or pinned, Stockfish's line and answer after it, and for marked
+moves the better move with what it does and its line (all from the stored analysis and
+`positionFacts`; nothing new is searched, and nothing is added to the analysis itself). The
+instruction also gives the result, how the game ended and the error counts, asks Claude to write
+first and take the board to the key moment at the end with one `go_to_move`, and the system
+prompt no longer insists on `get_game_context` when the message already has the analysis.
+
+`KZ_STEPS=1 KZ_RUNS=3 npm run measure`, summary only, sample game (time to first token, tool
+calls, cost):
+
+| | Run 1 | Run 2 | Run 3 | Mean |
+|---|---|---|---|---|
+| Sonnet before | 15.6 s, 8 tools, $0.048 | 17.7 s, 10 tools, $0.043 | 13.0 s, 7 tools, $0.031 | 15.4 s, $0.041 |
+| Sonnet after | 8.9 s, 1 tool, $0.027 | 5.6 s, 1 tool, $0.022 | 5.9 s, 1 tool, $0.024 | 6.8 s, $0.024 |
+| Opus after | 4.0 s, 1 tool, $0.066 | | | |
+
+- With the facts alone (first attempt) Sonnet still called `get_game_context` and
+  `describe_position` for the opponent's answer, then moved the board and drew arrows before
+  writing: 13.7 s on average. A timeline per message showed where the time went: each tool call
+  is another round of thinking. Adding the answer's facts, writing first and the system prompt
+  exception brought it down to the numbers above.
+- The prompt grows by about 2,000 characters on this game (two candidates); the context of the
+  message went down (8.4–8.9k tokens against 9.7–11.4k) because the tool results are gone.
+- All four summaries were right: evals as written, Na6 and Qb4+ as the better moves, the pinned
+  f6 knight, "Morphy made no inaccuracy" from the error counts. On this game only two moves pass
+  the 10-point threshold, so the summaries now have two moments plus the final combination;
+  before, Claude added 6...Nf6 from `get_game_context`.
