@@ -41,3 +41,21 @@ Not legal advice: a reading of the public pages on this date. They have changed 
   Claude Code's settings files).
 - Do not promise "use your subscription" as the headline; say that it runs your own Claude Code.
 - Never add a login screen or handle tokens.
+
+## Step 1: import from chess.com (2026-12-22)
+
+- The games screen asks for the chess.com username once and lists the last 50 standard games
+  (opponent, rating, side, result, time control, date), with "Load more". Opening one saves it
+  and shows the board from the user's side. Pasting a PGN is still there, below.
+- The server asks chess.com's public API, one request at a time. Finished months are downloaded
+  once; for the current one it asks only whether it changed (ETag). Everything is kept in
+  `~/.kibitzer/chesscom`, and shown with a notice when chess.com cannot be reached.
+- The user's picture is downloaded by the server from chess.com's image server only, at most once
+  a day, and reaches the browser as a data URL, so the browser never contacts chess.com.
+- The username tells the user's side in every game it appears in, pasted ones included.
+- A game that was pasted before is recognised by its players, moves and date (within a day, for
+  time zones), so it keeps its analysis and chat.
+- Checked in the browser with a public account: 50 and then 100 games, picture, unknown username,
+  and opening a game played as Black.
+- Left for step 2: the opponent's picture (one more request per player), which games are already
+  analysed, and chess.com's accuracies (kept in the saved months, not shown).

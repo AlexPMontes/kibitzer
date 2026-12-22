@@ -15,8 +15,8 @@ npm install
 npm run dev
 ```
 
-Then open http://127.0.0.1:5173 and paste a game's PGN (chess.com: Share → PGN; lichess:
-Share & export). Your games, chats and settings stay on your computer, in `~/.kibitzer`.
+Then open http://127.0.0.1:5173 and type your chess.com username to see your games, or paste a
+game's PGN. Your games, chats and settings stay on your computer, in `~/.kibitzer`.
 
 ## License
 
