@@ -32,7 +32,7 @@ You need:
   it you still get the board and the Stockfish analysis, but not the chat.
 
 ```sh
-git clone https://github.com/AlexPMontes/kibitzer.git
+git clone https://github.com/apmontes/kibitzer.git
 cd kibitzer
 npm install
 npm run build
@@ -43,7 +43,7 @@ Your browser opens at http://127.0.0.1:4848. Type your chess.com username, or pa
 Next time, `npm start` is enough.
 
 Kibitzer is developed on macOS. Linux and Windows have not been tried yet: if you do, please
-[say how it went](https://github.com/AlexPMontes/kibitzer/issues).
+[say how it went](https://github.com/apmontes/kibitzer/issues).
 
 ## Questions
 

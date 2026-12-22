@@ -1,6 +1,6 @@
 import { defineConfig } from "vite";
 
-/** The landing page: static files, served from https://alexpmontes.github.io/kibitzer/. */
+/** The landing page: static files, served from https://apmontes.github.io/kibitzer/. */
 export default defineConfig({
   root: import.meta.dirname,
   base: "./",
