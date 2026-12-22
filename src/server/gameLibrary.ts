@@ -64,6 +64,16 @@ function nameKey(name: string | undefined): string {
   return unknownToEmpty(name?.trim()).toLowerCase();
 }
 
+function movesKey(game: Game): string {
+  return `${game.startFen} ${game.plies.map((move) => move.uci).join(" ")}`;
+}
+
+/** "2026.12.11" and "2026.12.12" can be the same game in two time zones; an unknown date matches. */
+function sameDay(a: string, b: string): boolean {
+  const days = [a, b].map((date) => Date.parse(date.replaceAll(".", "-")) / (24 * 60 * 60 * 1000));
+  return days.some(Number.isNaN) || Math.abs(days[0]! - days[1]!) <= 1;
+}
+
 /**
  * The user's games, saved under ~/.kibitzer/games: one `<id>.pgn` per game and an `index.json`
  * with what the recent games list shows. They never leave the user's computer.
@@ -72,6 +82,8 @@ export class GameLibrary {
   readonly #dir: string;
   readonly #games: Map<string, StoredGame>;
   #writes: Promise<void> = Promise.resolve();
+  /** The user's chess.com name: in any game, that player is them. */
+  #username: string | null = null;
 
   private constructor(dir: string, games: Map<string, StoredGame>) {
     this.#dir = dir;
@@ -95,6 +107,10 @@ export class GameLibrary {
     }
     if (!games.has(SAMPLE_GAME_ID)) games.set(SAMPLE_GAME_ID, describe(parsePgn(SAMPLE_PGN), 0, undefined));
     return new GameLibrary(dir, games);
+  }
+
+  setUsername(username: string | null): void {
+    this.#username = username;
   }
 
   /** Every game, most recently opened first. */
@@ -123,12 +139,15 @@ export class GameLibrary {
   }
 
   /**
-   * Saves a pasted game and returns its id. Pasting a game that is already saved returns the
-   * existing id. Throws a PgnImportError if the PGN cannot be read.
+   * Saves a game and returns its id. A game that is already saved returns the existing id, even if
+   * its PGN is written differently (pasted before, now from chess.com). Throws a PgnImportError if
+   * the PGN cannot be read.
    */
   async import(input: string, now = Date.now()): Promise<string> {
     const { id, pgn, game } = importPgn(input);
     if (this.#games.has(id)) return id;
+    const same = await this.#findSame(game);
+    if (same !== null) return same;
     const side = this.#guessSide(game);
     this.#games.set(id, { ...describe(game, now, undefined), side, orientation: side ?? "white" });
     await this.#enqueue(async () => {
@@ -137,6 +156,26 @@ export class GameLibrary {
     });
     await this.#saveIndex();
     return id;
+  }
+
+  /** A saved game between the same two named players, on about the same day, with the same moves. */
+  async #findSame(game: Game): Promise<string | null> {
+    const wanted = describe(game, 0, undefined);
+    const white = nameKey(game.headers.White);
+    const black = nameKey(game.headers.Black);
+    if (!white || !black) return null;
+    const moves = movesKey(game);
+    for (const [id, stored] of this.#games) {
+      if (id === SAMPLE_GAME_ID || stored.plies !== wanted.plies) continue;
+      if (nameKey(stored.white) !== white || nameKey(stored.black) !== black) continue;
+      if (!sameDay(stored.date, wanted.date)) continue;
+      try {
+        if (movesKey(parsePgn(await readFile(join(this.#dir, `${id}.pgn`), "utf8"))) === moves) return id;
+      } catch {
+        // Its file is gone or damaged: it cannot be the one to open.
+      }
+    }
+    return null;
   }
 
   /** Reads a saved game and marks it as the last opened one. */
@@ -172,10 +211,15 @@ export class GameLibrary {
   }
 
   /**
-   * The side of `game` the user played, if one player is someone the user has played as in another
-   * saved game and the other player is not.
+   * The side of `game` the user played, if one player has the user's chess.com name, or is someone
+   * the user has played as in another saved game and the other player is not.
    */
   #guessSide(game: Game): Color | null {
+    if (this.#username !== null) {
+      const user = nameKey(this.#username);
+      if (nameKey(game.headers.White) === user) return "white";
+      if (nameKey(game.headers.Black) === user) return "black";
+    }
     const mine = new Set<string>();
     for (const [id, stored] of this.#games) {
       if (id === SAMPLE_GAME_ID || stored.side === null) continue;

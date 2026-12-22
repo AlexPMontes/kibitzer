@@ -52,6 +52,26 @@ describe("GameLibrary", () => {
     expect((await stat(join(dir, `${id}.pgn`))).mode & 0o777).toBe(0o600);
   });
 
+  it("recognises a saved game written differently, and only that one", async () => {
+    const library = await GameLibrary.load(dir);
+    const pgn = (date: string, moves: string) =>
+      `[White "Alice"]\n[Black "Bob"]\n[Date "${date}"]\n[Result "1-0"]\n\n${moves} 1-0`;
+    const pasted = await library.import(pgn("2026.12.11", "1. e4 e5 2. Nf3 Nc6"));
+    const clocks = "1. e4 {[%clk 0:10:00]} 1... e5 {[%clk 0:09:58]} 2. Nf3 {[%clk 0:09:55]} 2... Nc6 {[%clk 0:09:50]}";
+    expect(await library.import(pgn("2026.12.12", clocks))).toBe(pasted);
+    expect(await library.import(pgn("2026.12.14", clocks))).not.toBe(pasted);
+    expect(await library.import(pgn("2026.12.11", "1. e4 e5 2. Nf3 d6"))).not.toBe(pasted);
+  });
+
+  it("knows the user's side from their chess.com name, also in games saved before", async () => {
+    const library = await GameLibrary.load(dir);
+    const before = await library.import(game("Bob", "Alice"));
+    expect((await library.open(before)).side).toBeNull();
+    library.setUsername("alice");
+    expect(await library.open(before)).toMatchObject({ side: "black", orientation: "black" });
+    expect(await library.open(await library.import(game("ALICE", "Carol")))).toMatchObject({ side: "white" });
+  });
+
   it("does not save the same game twice", async () => {
     const library = await GameLibrary.load(dir);
     const first = await library.import(GAME);
