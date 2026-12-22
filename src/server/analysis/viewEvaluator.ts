@@ -75,6 +75,12 @@ export class ViewEvaluator {
       });
   }
 
+  /** A one-line result found elsewhere (evaluate_position), for the bar to show too. */
+  add(fen: string, position: PositionAnalysis): void {
+    if (this.#options.known(fen) || this.#cache.has(fen)) return;
+    this.#remember(fen, position);
+  }
+
   /** Stops the search in progress (the game is being closed). */
   stop(): void {
     this.show(null);

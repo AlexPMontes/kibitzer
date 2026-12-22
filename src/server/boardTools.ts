@@ -8,11 +8,14 @@ import { variationText } from "../shared/variation.ts";
 import type { PositionAnalysis } from "../shared/protocol.ts";
 import {
   EVALUATE_NODES,
-  evaluatePosition,
   formatEvaluation,
+  gameOverIn,
   numberedLine,
   playMoves,
   presentLines,
+  PV_PLIES,
+  searchLines,
+  type EngineLine,
 } from "./engine/evaluate.ts";
 import type { EnginePool } from "./engine/pool.ts";
 import type { ChessToolHandlers, PositionInfo, PositionInput } from "./mcp/tools.ts";
@@ -157,6 +160,8 @@ export interface EngineAccess {
    * evaluate_position would (same budget, one line), so it is reused instead of searching again.
    */
   readonly known?: (fen: string) => PositionAnalysis | null;
+  /** Keeps a one-line result evaluate_position had to search, so the evaluation bar shows the same. */
+  readonly remember?: (fen: string, position: PositionAnalysis) => void;
 }
 
 interface ResolvedPosition {
@@ -226,17 +231,32 @@ export function createBoardToolHandlers(
     async evaluatePosition(input) {
       const position = resolvePosition(board, input);
       const boardFacts = factsOf(position);
-      const known = (input.lines ?? 1) === 1 ? engine.known?.(position.fen) : null;
+      const over = gameOverIn(position.fen);
+      if (over) return { position: position.description, ...over, boardFacts };
+      const nodes = engine.nodes ?? EVALUATE_NODES;
+      const search = (lines: number) =>
+        searchLines(engine.pool, position.fen, { lines, ...(engine.nodes === undefined ? {} : { nodes }) });
+
+      // The first line is always the one-line evaluation, the number the evaluation bar shows: a
+      // multi-line search can score the same best move a little differently.
+      const known = engine.known?.(position.fen);
+      let first: EngineLine;
       if (known && known.eval.kind !== "over") {
-        const lines = [{ evaluation: known.eval, pv: known.pv }];
-        const evaluation = presentLines(position.fen, lines, engine.nodes ?? EVALUATE_NODES);
-        return { position: position.description, ...evaluation, boardFacts };
+        first = { evaluation: known.eval, pv: known.pv };
+      } else {
+        const [line] = await search(1);
+        if (!line) throw new Error("Stockfish returned no line");
+        first = line;
+        const pv = line.pv.slice(0, PV_PLIES);
+        engine.remember?.(position.fen, { eval: line.evaluation, best: pv[0] ?? null, pv });
       }
-      const evaluation = await evaluatePosition(engine.pool, position.fen, {
-        lines: input.lines ?? 1,
-        ...(engine.nodes === undefined ? {} : { nodes: engine.nodes }),
-      });
-      return { position: position.description, ...evaluation, boardFacts };
+      const lines = [first];
+      const wanted = input.lines ?? 1;
+      if (wanted > 1) {
+        const others = (await search(wanted)).filter((line) => line.pv[0] !== first.pv[0]);
+        lines.push(...others.slice(0, wanted - 1));
+      }
+      return { position: position.description, ...presentLines(position.fen, lines, nodes), boardFacts };
     },
     describePosition(input) {
       const position = resolvePosition(board, input);

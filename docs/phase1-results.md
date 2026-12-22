@@ -303,5 +303,9 @@ move (42...Rxd6).
   32.Rf3 (just follows the game) all behaved. Asked "I moved Rfb8 instead of Rf3, how is it? how
   do I go on?", Sonnet saw the variation, extended it with Stockfish's line (Qf7 R1b7 Be7 Ra8
   Qf6 Raa7) and explained the pins on the seventh rank correctly.
-- Known gap: `evaluate_position` with `lines` 2 or 3 runs a multi-line search, whose first line
-  can differ from the one-line evaluation the bar shows (+2.8 against +3.48 for Rfb8).
+- `evaluate_position` with `lines` 2 or 3 ran a multi-line search, whose first line can score
+  the best move differently from the one-line evaluation the bar shows (+2.8 against +3.48 for
+  Rfb8). Now the first line is always the one-line evaluation (from the game analysis, the
+  variation cache, or a one-line search that is then kept for the bar); the other lines come from
+  the multi-line search. While a position is being evaluated the bar keeps its height (without
+  the number) instead of jumping to the middle.

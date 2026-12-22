@@ -117,6 +117,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
             pool: engines,
             nodes: engineNodes,
             known: (fen) => active.analysis.lookup(fen) ?? active.evaluator.lookup(fen),
+            remember: (fen, position) => active.evaluator.add(fen, position),
           },
           {
             side: () => active.side,

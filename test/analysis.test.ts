@@ -124,6 +124,29 @@ describe("GameAnalysis", () => {
     });
     await expect(handlers.evaluatePosition({ ply: 0, lines: 2 })).rejects.toThrow(/closed/);
   });
+
+  it("keeps the one-line evaluation (the bar's) as the first line when more lines are asked", async () => {
+    const board = new BoardStore("sample", game);
+    const known: PositionAnalysis = { eval: { kind: "cp", cp: -169 }, best: "e2e4", pv: ["e2e4", "e7e5"] };
+    const remembered: string[] = [];
+    const handlers = createBoardToolHandlers(board, {
+      pool,
+      nodes: NODES,
+      known: (fen) => (fen === game.startFen ? known : null),
+      remember: (fen) => remembered.push(fen),
+    });
+    const result = (await handlers.evaluatePosition({ ply: 0, lines: 3 })) as {
+      lines: { eval: string; moves: string }[];
+    };
+    expect(result.lines[0]).toMatchObject({ eval: "-1.69", moves: "1.e4 e5" });
+    expect(result.lines).toHaveLength(3);
+    expect(result.lines.slice(1).every((line) => !line.moves.startsWith("1.e4 "))).toBe(true);
+    expect(remembered).toEqual([]);
+
+    // A position nobody has evaluated: its one-line result is kept for the bar.
+    await handlers.evaluatePosition({ ply: 1, lines: 2 });
+    expect(remembered).toEqual([fenAtPly(game, 1)]);
+  });
 });
 
 describe("analysis over WebSocket", () => {
@@ -139,7 +162,8 @@ describe("analysis over WebSocket", () => {
       const positions = [...hello.analysis.positions];
       while (positions.some((p) => p === null)) {
         const message: ServerMessage = await client.next();
-        if (message.type === "analysis.position" && message.gameId === "sample") positions[message.ply] = message.position;
+        if (message.type === "analysis.position" && message.gameId === "sample")
+          positions[message.ply] = message.position;
       }
       await server.analysis.finished();
       expect(positions).toEqual(server.analysis.state.positions);

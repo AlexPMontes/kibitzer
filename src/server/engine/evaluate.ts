@@ -156,6 +156,18 @@ export interface EvaluateOptions {
   readonly signal?: AbortSignal;
 }
 
+/** Stockfish's best lines for `fen` (not a finished game), best first. */
+export async function searchLines(pool: EnginePool, fen: string, options: EvaluateOptions = {}): Promise<EngineLine[]> {
+  const result = await pool.search(fen, {
+    nodes: options.nodes ?? EVALUATE_NODES,
+    multiPv: Math.min(Math.max(1, options.lines ?? 1), MAX_LINES),
+    priority: options.priority ?? "interactive",
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+  const color = fen.split(" ")[1] === "b" ? "black" : "white";
+  return result.lines.map((line) => ({ evaluation: evaluationFromUci(line.score, color), pv: line.pv }));
+}
+
 /** Evaluates `fen` with Stockfish, or reports why the game is over there. */
 export async function evaluatePosition(
   pool: EnginePool,
@@ -164,19 +176,5 @@ export async function evaluatePosition(
 ): Promise<PositionEvaluation> {
   const over = gameOverIn(fen);
   if (over) return over;
-
-  const nodes = options.nodes ?? EVALUATE_NODES;
-  const multiPv = Math.min(Math.max(1, options.lines ?? 1), MAX_LINES);
-  const result = await pool.search(fen, {
-    nodes,
-    multiPv,
-    priority: options.priority ?? "interactive",
-    ...(options.signal ? { signal: options.signal } : {}),
-  });
-  const color = fen.split(" ")[1] === "b" ? "black" : "white";
-  return presentLines(
-    fen,
-    result.lines.map((line) => ({ evaluation: evaluationFromUci(line.score, color), pv: line.pv })),
-    nodes,
-  );
+  return presentLines(fen, await searchLines(pool, fen, options), options.nodes ?? EVALUATE_NODES);
 }
