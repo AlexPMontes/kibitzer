@@ -62,6 +62,18 @@ export function decisiveMoments(game: Game, positions: readonly (PositionAnalysi
   });
 }
 
+/** Where the board goes with a summary: the user's costliest move or, without one, anybody's. */
+export function costliestPly(
+  game: Game,
+  positions: readonly (PositionAnalysis | null)[],
+  side: Color | null,
+): number | null {
+  const moments = decisiveMoments(game, positions);
+  const own = moments.filter((moment) => moment.color === side);
+  const [worst] = (own.length > 0 ? own : moments).sort((a, b) => b.swing - a.swing);
+  return worst?.ply ?? null;
+}
+
 /** Stockfish's line from the position after `ply`, numbered ("11.Bxb5+ Nbd7 12.O-O-O"), or null. */
 function lineFrom(game: Game, positions: readonly (PositionAnalysis | null)[], ply: number): string | null {
   const pv = positions[ply]?.pv ?? [];
@@ -204,7 +216,7 @@ export function summaryInstruction(
           "The clock times below are from the game. Use them where they explain something: a mistake played in a few seconds with plenty of time left, time trouble, a long think that left them short later. Quote them as written, and do not mention the clock where it explains nothing.",
         ]
       : []),
-    "Everything you need is below: the result, the error counts, and for each candidate the board facts and Stockfish's lines, from the app and the engine. For this summary, skip get_game_context, describe_position and evaluate_position (use them only for a moment you add yourself), and start writing right away. Write the whole summary first; then, as your only tool call, take the board to the most important moment with go_to_move (no arrows, no variations: the user can ask).",
+    "Everything you need is below: the result, the error counts, and for each candidate the board facts and Stockfish's lines, from the app and the engine. For this summary, skip get_game_context, describe_position and evaluate_position (use them only for a moment you add yourself), and start writing right away. The app takes the board to the costliest moment itself: do not move it, and draw nothing (the user can ask). If you do call a tool, call it before you start writing: the user only sees what comes after your last tool call.",
     "",
     "The game:",
     ...gameHeader(game, positions, side),

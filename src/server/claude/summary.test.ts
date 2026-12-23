@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parsePgn } from "../../shared/game.ts";
 import type { PositionAnalysis } from "../../shared/protocol.ts";
 import { SAMPLE_PGN } from "../../shared/samplePgn.ts";
-import { decisiveMoments, summaryInstruction } from "./summary.ts";
+import { costliestPly, decisiveMoments, summaryInstruction } from "./summary.ts";
 
 const game = parsePgn(SAMPLE_PGN);
 const level = (cp: number, pv: string[] = []): PositionAnalysis => ({
@@ -28,6 +28,14 @@ describe("game summary", () => {
     expect(moments[0]).toMatchObject({ move: "12...Rd8", color: "black", before: 50, mark: "??" });
     expect(moments[0]!.after).toBeLessThan(15);
     expect(moments[1]).toMatchObject({ move: "13.Rxd7", color: "white" });
+  });
+
+  it("takes the board to the user's costliest move, or to anybody's if they made none", () => {
+    expect(costliestPly(game, positions(), "black")).toBe(24);
+    expect(costliestPly(game, positions(), "white")).toBe(25);
+    expect(costliestPly(game, positions(), null)).toBe(24);
+    const level0 = positions().map(() => level(0));
+    expect(costliestPly(game, level0, "white")).toBeNull();
   });
 
   it("gives each moment its board facts and Stockfish's lines, so Claude need not call tools first", () => {

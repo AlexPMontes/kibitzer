@@ -21,7 +21,7 @@ import { createBoardToolHandlers } from "./boardTools.ts";
 import { GameAnalysis, loadPositions } from "./analysis/gameAnalysis.ts";
 import { ChessComClient, ChessComError, type ApiGame } from "./chesscom/client.ts";
 import { ViewEvaluator } from "./analysis/viewEvaluator.ts";
-import { SUMMARY_REQUEST_TEXT, suggestionInstruction, summaryInstruction } from "./claude/summary.ts";
+import { SUMMARY_REQUEST_TEXT, costliestPly, suggestionInstruction, summaryInstruction } from "./claude/summary.ts";
 import { EVALUATE_NODES } from "./engine/evaluate.ts";
 import { DEFAULT_HASH_MB, DEFAULT_POOL_SIZE, EnginePool } from "./engine/pool.ts";
 import { ChatLog } from "./chatLog.ts";
@@ -464,7 +464,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
                 SUMMARY_REQUEST_TEXT,
                 summaryInstruction(board.game, analysis.state.positions, active.side, message.language),
               );
-          if (rejection) send(socket, { type: "chat.rejected", reason: rejection });
+          if (rejection) {
+            send(socket, { type: "chat.rejected", reason: rejection });
+            break;
+          }
+          // Not Claude's job: what it writes before a tool call does not reach the user.
+          const ply = costliestPly(board.game, analysis.state.positions, active.side);
+          if (ply !== null) board.navigate(ply, null);
           break;
         }
         case "chat.cancel":
