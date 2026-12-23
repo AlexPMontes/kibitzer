@@ -35,7 +35,7 @@ import { SessionStore } from "./claude/sessionStore.ts";
 import { COACH_SYSTEM_PROMPT } from "./claude/systemPrompt.ts";
 import { createMcpRequestHandler } from "./mcp/http.ts";
 import { createChessMcpServer } from "./mcp/tools.ts";
-import { claudeWorkingDirectory, kibitzerHome } from "./paths.ts";
+import { claudeWorkingDirectory, kibitzerHome, kibitzerVersion } from "./paths.ts";
 import { loadWebApp } from "./webApp.ts";
 
 export interface ServerOptions {
@@ -201,7 +201,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     }
     if (req.method === "GET" && req.url === "/health") {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ ok: true, instance }));
+      res.end(JSON.stringify({ ok: true, instance, version: kibitzerVersion() }));
       return;
     }
     if (webApp?.(req, res)) return;
@@ -532,6 +532,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       settings: settings.current,
       games: library.list(),
       canQuit: options.onQuit !== undefined,
+      version: kibitzerVersion(),
     });
   });
 

@@ -259,6 +259,8 @@ export const ServerMessage = z.discriminatedUnion("type", [
     settings: Settings,
     games: z.array(GameSummary),
     canQuit: z.boolean(),
+    /** A tab left open from another version reloads itself. */
+    version: z.string(),
   }),
   /** Kibitzer is closing, and not just out of reach. */
   z.object({ type: z.literal("app.closing") }),

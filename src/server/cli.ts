@@ -4,7 +4,13 @@ import { startServer } from "./app.ts";
 import { kibitzerVersion, packageRoot } from "./paths.ts";
 import { checkClaude, describeClaude } from "./startup/claudeStatus.ts";
 import { openBrowser } from "./startup/openBrowser.ts";
-import { findFreePort, findRunningInstance, forgetInstance, recordInstance } from "./startup/runningInstance.ts";
+import {
+  findFreePort,
+  findRunningInstance,
+  forgetInstance,
+  quitInstance,
+  recordInstance,
+} from "./startup/runningInstance.ts";
 
 const HOST = "127.0.0.1";
 const DEFAULT_PORT = 4848;
@@ -74,9 +80,12 @@ const open = (url: string) => {
 };
 
 const running = await findRunningInstance();
-if (running !== null) {
-  console.log(`Kibitzer is already running at ${running}`);
-  open(running);
+// After an update the old version may still be open: this one takes its place.
+const replaced = running !== null && running.version !== kibitzerVersion() && (await quitInstance(HOST, running.port));
+if (replaced) console.log("Closed the version that was open.");
+else if (running !== null) {
+  console.log(`Kibitzer is already running at ${running.url}`);
+  open(running.url);
   process.exit(0);
 }
 

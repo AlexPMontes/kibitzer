@@ -77,7 +77,7 @@ describe("starting Kibitzer twice", () => {
   it("finds the one running, and not one that is gone", async () => {
     expect(await findRunningInstance()).toBeNull();
     await recordInstance(server, "http://example.test");
-    expect(await findRunningInstance()).toBe("http://example.test");
+    expect(await findRunningInstance()).toMatchObject({ url: "http://example.test" });
 
     // Another server on the port written down by one that crashed.
     await recordInstance({ ...server, port: server.port, instance: "crashed" }, "http://example.test");
@@ -87,7 +87,7 @@ describe("starting Kibitzer twice", () => {
   it("only forgets its own note", async () => {
     await recordInstance(server, "http://example.test");
     await forgetInstance({ ...server, instance: "another" });
-    expect(await findRunningInstance()).toBe("http://example.test");
+    expect(await findRunningInstance()).toMatchObject({ url: "http://example.test" });
     await forgetInstance(server);
     expect(await findRunningInstance()).toBeNull();
   });

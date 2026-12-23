@@ -114,6 +114,8 @@ interface AppState {
 
 const RECONNECT_DELAY_MS = 1_000;
 let socket: WebSocket | null = null;
+/** The version this tab was loaded from. */
+let serverVersion: string | null = null;
 
 function sendMessage(message: ClientMessage): void {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
@@ -316,6 +318,11 @@ function handleMessage(data: unknown): void {
   const message = parsed.data;
   switch (message.type) {
     case "hello": {
+      if (serverVersion !== null && serverVersion !== message.version) {
+        location.reload();
+        break;
+      }
+      serverVersion = message.version;
       const firstConnection = useAppStore.getState().game === null;
       const onlySample = message.games.length <= 1;
       useAppStore.setState({

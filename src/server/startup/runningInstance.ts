@@ -1,14 +1,24 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
+import { WebSocket } from "ws";
 import { z } from "zod";
 import { kibitzerHome } from "../paths.ts";
+import type { ClientMessage } from "../../shared/protocol.ts";
 import type { RunningServer } from "../app.ts";
 
 const HEALTH_TIMEOUT_MS = 1_000;
+const QUIT_TIMEOUT_MS = 5_000;
 
 const InstanceFile = z.object({ port: z.number().int(), instance: z.string(), url: z.string() });
-const Health = z.object({ instance: z.string() });
+/** Versions up to 0.2.2 did not say which one they were. */
+const Health = z.object({ instance: z.string(), version: z.string().nullable().default(null) });
+
+export interface RunningInstance {
+  readonly url: string;
+  readonly port: number;
+  readonly version: string | null;
+}
 
 const instancePath = () => join(kibitzerHome(), "server.json");
 
@@ -30,15 +40,16 @@ export async function forgetInstance({ instance }: RunningServer): Promise<void>
   if ((await readInstance())?.instance === instance) await rm(instancePath(), { force: true });
 }
 
-/** Address of the Kibitzer already using this data, or null. A note left by a crash does not count. */
-export async function findRunningInstance(): Promise<string | null> {
+/** The Kibitzer already using this data, or null. A note left by a crash does not count. */
+export async function findRunningInstance(): Promise<RunningInstance | null> {
   const noted = await readInstance();
   if (noted === null) return null;
   try {
     const response = await fetch(`http://127.0.0.1:${noted.port}/health`, {
       signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
     });
-    return Health.parse(await response.json()).instance === noted.instance ? noted.url : null;
+    const { instance, version } = Health.parse(await response.json());
+    return instance === noted.instance ? { url: noted.url, port: noted.port, version } : null;
   } catch {
     return null;
   }
@@ -58,4 +69,31 @@ export async function findFreePort(host: string, first: number, count: number): 
     if (await isPortFree(host, port)) return port;
   }
   return null;
+}
+
+/** Turns off a running Kibitzer, as its button does. False if it cannot be, or does not close in time. */
+export async function quitInstance(host: string, port: number): Promise<boolean> {
+  const deadline = Date.now() + QUIT_TIMEOUT_MS;
+  const socket = new WebSocket(`ws://${host}:${port}/ws`, { handshakeTimeout: HEALTH_TIMEOUT_MS });
+  const asked = await new Promise<boolean>((resolve) => {
+    socket.once("error", () => resolve(false));
+    socket.once("close", () => resolve(false));
+    socket.once("message", (data) => {
+      const { canQuit } = JSON.parse(String(data)) as { canQuit?: boolean };
+      if (canQuit) socket.send(JSON.stringify({ type: "app.quit" } satisfies ClientMessage));
+      resolve(canQuit === true);
+    });
+  });
+  if (!asked) {
+    socket.terminate();
+    return false;
+  }
+  while (!(await isPortFree(host, port))) {
+    if (Date.now() > deadline) {
+      socket.terminate();
+      return false;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return true;
 }

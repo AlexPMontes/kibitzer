@@ -290,7 +290,7 @@ main() {
   rm -rf "$tmp"
 
   if [ "$updating" = yes ]; then
-    say "If Kibitzer is open, turn it off and open it again to use this version."
+    say "Open Kibitzer to use it: if the old version is still open, the new one takes its place."
   elif [ "$start" = yes ] && has_keyboard; then
     say ""
     exec "$BIN/kibitzer" </dev/tty
