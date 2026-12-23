@@ -11,6 +11,7 @@ const DEFAULT_PORT = 4848;
 const PORTS_TO_TRY = 20;
 const SHUTDOWN_TIMEOUT_MS = 3_000;
 const REPEATED_SIGNAL_MS = 500;
+const UNUSED_MS = 5 * 60_000;
 
 const HELP = `Kibitzer ${kibitzerVersion()}: review your chess games with Stockfish and your own Claude.
 
@@ -18,6 +19,7 @@ Usage: kibitzer [options]
 
   --port <number>  Port to use (default: ${DEFAULT_PORT}, or the next free one)
   --no-open        Do not open the browser
+  --auto-quit      Quit 5 minutes after its last tab is closed (what the icon does)
   --version        Show the version
   --help           Show this help`;
 
@@ -32,6 +34,7 @@ function readOptions() {
       options: {
         port: { type: "string" },
         "no-open": { type: "boolean", default: false },
+        "auto-quit": { type: "boolean", default: false },
         version: { type: "boolean", default: false },
         help: { type: "boolean", default: false },
       },
@@ -86,13 +89,15 @@ const server = await startServer({
   port,
   webRoot: join(packageRoot(), "dist/web"),
   claudeEnv: claude.env,
+  onQuit: () => void shutDown(),
+  ...(options["auto-quit"] ? { quitWhenUnusedMs: UNUSED_MS } : {}),
 });
+let closingSince: number | null = null;
 const url = `http://${HOST}:${server.port}`;
 await recordInstance(server, url);
 console.log(`Running at ${url} (Ctrl+C to quit)`);
 open(url);
 
-let closingSince: number | null = null;
 async function shutDown(): Promise<void> {
   // Pressing Ctrl+C again does not wait. Through npx one press arrives twice, almost at once.
   if (closingSince !== null) {

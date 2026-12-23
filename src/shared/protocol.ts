@@ -246,6 +246,8 @@ export const ClientMessage = z.discriminatedUnion("type", [
   /** Save a listed chess.com game (if new) and open it in every tab. */
   z.object({ type: z.literal("chesscom.open"), id: z.string().max(64) }),
   z.object({ type: z.literal("game.setOrientation"), gameId: GameId, orientation: Orientation }),
+  /** Turn Kibitzer off. Ignored unless `hello` said that it can be. */
+  z.object({ type: z.literal("app.quit") }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessage>;
 
@@ -256,7 +258,10 @@ export const ServerMessage = z.discriminatedUnion("type", [
     ...OpenGame.shape,
     settings: Settings,
     games: z.array(GameSummary),
+    canQuit: z.boolean(),
   }),
+  /** Kibitzer is closing, and not just out of reach. */
+  z.object({ type: z.literal("app.closing") }),
   /** Another game was opened (by this tab or another one): every tab switches to it. */
   z.object({ type: z.literal("game.opened"), ...OpenGame.shape }),
   z.object({ type: z.literal("games.list"), games: z.array(GameSummary) }),

@@ -15,6 +15,7 @@ import { GamesScreen } from "./games/GamesScreen.tsx";
 import { useAppStore, type ConnectionStatus } from "./store.ts";
 import { Brand } from "./ui/Brand.tsx";
 import { Icon } from "./ui/Icon.tsx";
+import { OffScreen, QuitButton } from "./ui/Quit.tsx";
 import styles from "./App.module.css";
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -34,6 +35,8 @@ export function App() {
   const game = useAppStore((state) => state.game);
   const status = useAppStore((state) => state.status);
   const screen = useAppStore((state) => state.screen);
+  const off = useAppStore((state) => state.off);
+  if (off) return <OffScreen />;
   if (!game) return <p className={styles.loading}>Kibitzer · {STATUS_LABEL[status]}</p>;
   if (screen === "games") return <GamesScreen />;
   return <AnalysisView game={game} />;
@@ -162,7 +165,10 @@ function AnalysisView({ game }: { game: Game }) {
             .filter((value) => value && !/^[?.*]+$/.test(value))
             .join(" · ")}
         </span>
-        <AnalysisProgress done={annotations.done} total={annotations.total} />
+        <div className={styles.right}>
+          <AnalysisProgress done={annotations.done} total={annotations.total} />
+          <QuitButton />
+        </div>
       </header>
       <div className={styles.layout}>
         <section className={styles.boardColumn}>

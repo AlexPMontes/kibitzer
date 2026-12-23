@@ -7,6 +7,7 @@
 # It never needs sudo. What it writes:
 #   ~/.local/share/kibitzer   the app, and Node.js if you do not have version 22 or newer
 #   ~/.local/bin/kibitzer     the command
+#   the icon                  ~/Applications/Kibitzer.app, or on Linux an entry in the applications menu
 # It asks before anything else: adding ~/.local/bin to your PATH, installing Claude Code, logging in.
 # Your games are in ~/.kibitzer, which this script never touches.
 set -eu
@@ -15,6 +16,7 @@ RELEASE="${KIBITZER_RELEASE_URL:-https://github.com/apmontes/kibitzer/releases/l
 NODE_DIST="https://nodejs.org/dist/latest-v24.x"
 NODE_NEEDED=22
 MARK="Kibitzer launcher, written by install.sh"
+APP_ID="io.github.apmontes.kibitzer"
 
 say() { printf '%s\n' "$*"; }
 fail() {
@@ -98,8 +100,8 @@ write_command() {
 #!/bin/sh
 # $MARK
 root="\$HOME/.local/share/kibitzer"
-# Where Claude Code installs itself.
-PATH="\$PATH:\$HOME/.local/bin"
+# An icon does not know the PATH of your terminal: this has where Node.js and Claude Code were.
+PATH="\$(cat "\$root/path" 2>/dev/null):\$PATH:/opt/homebrew/bin:/usr/local/bin:\$HOME/.local/bin"
 export PATH
 node="\$root/node/bin/node"
 [ -x "\$node" ] || node=node
@@ -113,6 +115,79 @@ EOF
   mv "$tmp/kibitzer" "$BIN/kibitzer"
 }
 
+save_path() {
+  dirs=""
+  if [ ! -x "$ROOT/node/bin/node" ]; then dirs=$(dirname "$(node -p process.execPath)"); fi
+  if claude=$(command -v claude 2>/dev/null); then dirs="${dirs:+$dirs:}$(dirname "$claude")"; fi
+  printf '%s\n' "${dirs:-$BIN}" >"$ROOT/path"
+}
+
+# Made here and not downloaded, so macOS has no reason to ask whether to trust it.
+write_mac_app() {
+  if [ -e "$MAC_APP" ] && ! is_our_app; then
+    say "There is another $MAC_APP, so Kibitzer has no icon."
+    return
+  fi
+  new="$tmp/Kibitzer.app/Contents"
+  mkdir -p "$new/MacOS" "$new/Resources"
+  cp "$ROOT/app/assets/icon/Kibitzer.icns" "$new/Resources/Kibitzer.icns"
+  cat >"$new/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>$APP_ID</string>
+  <key>CFBundleName</key><string>Kibitzer</string>
+  <key>CFBundleExecutable</key><string>Kibitzer</string>
+  <key>CFBundleIconFile</key><string>Kibitzer</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
+  <key>CFBundleVersion</key><string>$version</string>
+  <key>LSUIElement</key><true/>
+  <key>LSArchitecturePriority</key><array><string>arm64</string><string>x86_64</string></array>
+</dict>
+</plist>
+EOF
+  cat >"$new/MacOS/Kibitzer" <<'EOF'
+#!/bin/sh
+# Starts Kibitzer without a terminal, or shows the one already open.
+log="$HOME/.local/share/kibitzer/icon.log"
+cd "$HOME" || exit 1
+nohup "$HOME/.local/bin/kibitzer" --auto-quit "$@" >"$log" 2>&1 </dev/null &
+kibitzer=$!
+# If it is going to fail, it does so at once.
+for _ in 1 2 3 4 5 6; do
+  sleep 0.5
+  kill -0 "$kibitzer" 2>/dev/null && continue
+  wait "$kibitzer" && exit 0
+  osascript -e 'on run argv' -e 'display alert "Kibitzer could not start" message (item 1 of argv)' -e 'end run' \
+    "$(tail -n 5 "$log" 2>/dev/null)
+
+Installing Kibitzer again usually fixes it." >/dev/null 2>&1
+  exit 1
+done
+EOF
+  chmod 755 "$new/MacOS/Kibitzer"
+  mkdir -p "$HOME/Applications"
+  rm -rf "$MAC_APP"
+  mv "$tmp/Kibitzer.app" "$MAC_APP"
+}
+
+write_menu_entry() {
+  mkdir -p "$(dirname "$MENU_ENTRY")"
+  cat >"$MENU_ENTRY" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Kibitzer
+Comment=Review your chess games with Stockfish and your own Claude
+Exec="$BIN/kibitzer" --auto-quit
+Icon=$ROOT/app/assets/icon/kibitzer.png
+Terminal=false
+Categories=Game;BoardGame;
+EOF
+}
+
+is_our_app() { grep -q "$APP_ID" "$MAC_APP/Contents/Info.plist" 2>/dev/null; }
 is_ours() { grep -q "$MARK" "$BIN/kibitzer" 2>/dev/null; }
 
 offer_path() {
@@ -157,6 +232,8 @@ offer_claude() {
 
 uninstall() {
   if is_ours; then rm -f "$BIN/kibitzer"; fi
+  if is_our_app; then rm -rf "$MAC_APP"; fi
+  rm -f "$MENU_ENTRY"
   rm -rf "$ROOT"
   say "Kibitzer is uninstalled. Your games are still in ~/.kibitzer: delete that folder if you do not want them."
 }
@@ -165,6 +242,8 @@ main() {
   [ -n "${HOME:-}" ] || fail "HOME is not set."
   ROOT="$HOME/.local/share/kibitzer"
   BIN="$HOME/.local/bin"
+  MAC_APP="$HOME/Applications/Kibitzer.app"
+  MENU_ENTRY="$HOME/.local/share/applications/$APP_ID.desktop"
   start=yes
   for option in "$@"; do
     case "$option" in
@@ -197,13 +276,21 @@ main() {
   if [ -x "$ROOT/node/bin/node" ] || ! is_recent_node node; then install_node; fi
   install_app
   write_command
-  say "Kibitzer $version is installed."
+  if [ "$(uname -s)" = Darwin ]; then
+    write_mac_app
+    icon="the Applications folder of your user, and in Spotlight"
+  else
+    write_menu_entry
+    icon="your applications menu"
+  fi
+  say "Kibitzer $version is installed. Its icon is in $icon."
   offer_path
   offer_claude
+  save_path
   rm -rf "$tmp"
 
   if [ "$updating" = yes ]; then
-    say "If Kibitzer is open, close it with Ctrl+C and start it again to use this version."
+    say "If Kibitzer is open, turn it off and open it again to use this version."
   elif [ "$start" = yes ] && has_keyboard; then
     say ""
     exec "$BIN/kibitzer" </dev/tty

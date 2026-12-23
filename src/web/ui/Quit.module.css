@@ -1,0 +1,31 @@
+.quit {
+  composes: ghost from "./Button.module.css";
+}
+
+/* More specific than the padding of Button.module.css, which may load later. */
+button.quit {
+  width: 2rem;
+  padding: 0;
+}
+
+.off {
+  max-width: 27rem;
+  margin: 0 auto;
+  padding: 28vh 1.25rem 0;
+}
+
+.off h1 {
+  margin: 1.4rem 0 0.5rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.off p {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.off code {
+  font-family: var(--mono);
+  color: var(--text);
+}

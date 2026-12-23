@@ -33,6 +33,10 @@ export type Screen = "analysis" | "games";
 
 interface AppState {
   readonly status: ConnectionStatus;
+  /** Kibitzer was turned off, here or anywhere else. The tab comes back if it is opened again. */
+  readonly off: boolean;
+  /** Whether this Kibitzer can be turned off from the browser. */
+  readonly canQuit: boolean;
   readonly clientId: string | null;
   readonly screen: Screen;
   readonly gameId: string | null;
@@ -104,6 +108,8 @@ interface AppState {
   openChessComGame(id: string): void;
   flipBoard(): void;
   showScreen(screen: Screen): void;
+  /** Turns Kibitzer off, for every tab. */
+  quit(): void;
 }
 
 const RECONNECT_DELAY_MS = 1_000;
@@ -117,6 +123,8 @@ const browserLanguage = () => navigator.language.slice(0, 35) || "en";
 
 export const useAppStore = create<AppState>()((set, get) => ({
   status: "connecting",
+  off: false,
+  canQuit: false,
   clientId: null,
   screen: "analysis",
   gameId: null,
@@ -251,6 +259,9 @@ export const useAppStore = create<AppState>()((set, get) => ({
     const length = board.variation?.id === playback.id ? board.variation.moves.length : 0;
     set({ playback: playback.index + 1 >= length ? null : { ...playback, index: playback.index + 1 } });
   },
+  quit() {
+    sendMessage({ type: "app.quit" });
+  },
 }));
 
 /**
@@ -309,6 +320,8 @@ function handleMessage(data: unknown): void {
       const onlySample = message.games.length <= 1;
       useAppStore.setState({
         ...openGameState(message),
+        off: false,
+        canQuit: message.canQuit,
         clientId: message.clientId,
         ...settingsState(message.settings),
         // The server may have restarted: list again rather than wait for an answer or open old ids.
@@ -321,6 +334,9 @@ function handleMessage(data: unknown): void {
       });
       break;
     }
+    case "app.closing":
+      useAppStore.setState({ off: true });
+      break;
     case "game.opened": {
       const { opening, screen } = useAppStore.getState();
       useAppStore.setState({

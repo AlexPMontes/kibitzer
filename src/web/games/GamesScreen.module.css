@@ -19,6 +19,12 @@
   font-weight: 600;
 }
 
+.right {
+  display: flex;
+  gap: 0.25rem;
+  margin-right: -0.5rem;
+}
+
 .back {
   composes: ghost from "../ui/Button.module.css";
 }

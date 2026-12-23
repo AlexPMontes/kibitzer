@@ -1,6 +1,6 @@
 {
   "name": "kibitzer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Open source chess coach: review your games with Stockfish and the Claude you already pay for.",
   "keywords": [
     "chess",
@@ -29,6 +29,7 @@
     "kibitzer": "bin/kibitzer.js"
   },
   "files": [
+    "assets/icon",
     "bin",
     "dist",
     "vendor"

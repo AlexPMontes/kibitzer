@@ -31,10 +31,14 @@ On macOS and Linux:
 curl -fsSL https://apmontes.github.io/kibitzer/install.sh | sh
 ```
 
-It opens in your browser. Type your chess.com username, or paste a game. Next time, type `kibitzer`.
+It opens in your browser. Type your chess.com username, or paste a game. Next time, click its icon
+(on a Mac, in the Applications folder of your user or in Spotlight) or type `kibitzer`.
+
+To turn it off, use the button at the top right. Opened from its icon, it also turns itself off five
+minutes after you close its last tab.
 
 [The script](site/public/install.sh) is short and never needs sudo. It installs Kibitzer in
-`~/.local/share/kibitzer`, with its own Node.js if you do not have version 22 or later, and offers
+`~/.local/share/kibitzer`, with its own Node.js if you do not have version 22 or later, adds the icon, and offers
 to install [Claude Code](https://claude.com/claude-code) and log you in with your Claude
 subscription. Without Claude Code you still get the board and the Stockfish analysis, but not the chat.
 

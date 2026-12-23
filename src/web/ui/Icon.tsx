@@ -9,6 +9,7 @@ const PATHS = {
   compose: "M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M18.5 3.5a2.1 2.1 0 0 1 3 3L13 15l-4 1 1-4z",
   back: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
   plus: "M12 5v14M5 12h14",
+  power: "M12 3v8M17.7 6.3a8 8 0 1 1-11.4 0",
   refresh: "M20 11a8 8 0 1 0-.7 4.5M20 5v6h-6",
 } as const;
 

@@ -3,6 +3,7 @@ import { MAX_PGN_MESSAGE_LENGTH, type GameSummary } from "../../shared/protocol.
 import { useAppStore } from "../store.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Brand } from "../ui/Brand.tsx";
+import { QuitButton } from "../ui/Quit.tsx";
 import { ChessComSection } from "./ChessComSection.tsx";
 import { ReviewMark } from "./ReviewMark.tsx";
 import { otherGames } from "./reviewView.ts";
@@ -53,11 +54,14 @@ export function GamesScreen() {
         <h1 className={styles.title}>
           <Brand />
         </h1>
-        {activeId !== null && (
-          <button type="button" className={styles.back} onClick={() => showScreen("analysis")}>
-            Back to the board
-          </button>
-        )}
+        <div className={styles.right}>
+          {activeId !== null && (
+            <button type="button" className={styles.back} onClick={() => showScreen("analysis")}>
+              Back to the board
+            </button>
+          )}
+          <QuitButton />
+        </div>
       </header>
       <main className={styles.screen}>
         {notice && (

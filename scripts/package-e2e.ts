@@ -131,6 +131,9 @@ try {
     (await second.exited) === 0 && second.output().includes(`already running at ${url}`),
   );
 
+  const other = start("--port", PORT, "--auto-quit");
+  check("takes the icon's option", (await other.exited) === 0);
+
   const children = childrenOf(first.child.pid!);
   first.child.kill("SIGINT");
   const exitCode = await first.exited;

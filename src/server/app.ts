@@ -57,6 +57,10 @@ export interface ServerOptions {
   readonly engineNodes?: number;
   /** Analyse every position of the open game in the background (default: true). */
   readonly analyseGames?: boolean;
+  /** Closes Kibitzer, when a browser asks for it. Without it, browsers do not offer it. */
+  readonly onQuit?: () => void;
+  /** Also calls onQuit after this long without any tab open. */
+  readonly quitWhenUnusedMs?: number;
   /** Replaces the network (chess.com) in tests. */
   readonly fetch?: typeof fetch;
   /** Replaces the real `claude` process in tests. */
@@ -391,10 +395,22 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     });
   }
 
+  let closed = false;
+  let unusedTimer: NodeJS.Timeout | undefined;
+  function watchUnused(): void {
+    clearTimeout(unusedTimer);
+    if (options.quitWhenUnusedMs === undefined || clients.size > 0 || closed) return;
+    unusedTimer = setTimeout(() => options.onQuit?.(), options.quitWhenUnusedMs);
+  }
+
   wss.on("connection", (socket) => {
     const clientId = randomUUID();
     clients.add(socket);
-    socket.on("close", () => clients.delete(socket));
+    watchUnused();
+    socket.on("close", () => {
+      clients.delete(socket);
+      watchUnused();
+    });
     socket.on("message", (data) => {
       let json: unknown;
       try {
@@ -498,6 +514,9 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
           broadcast({ type: "game.orientation", gameId: message.gameId, orientation: message.orientation });
           break;
         }
+        case "app.quit":
+          options.onQuit?.();
+          break;
       }
     });
     send(socket, {
@@ -506,6 +525,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       ...openGameMessage(),
       settings: settings.current,
       games: library.list(),
+      canQuit: options.onQuit !== undefined,
     });
   });
 
@@ -547,6 +567,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
   });
 
+  watchUnused();
+
   return {
     port,
     instance,
@@ -562,6 +584,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     },
     library,
     close: async () => {
+      closed = true;
+      clearTimeout(unusedTimer);
+      const closing = JSON.stringify({ type: "app.closing" } satisfies ServerMessage);
+      const told = [...clients].map((client) => new Promise<void>((resolve) => client.send(closing, () => resolve())));
+      await Promise.all(told);
       await switching;
       await active.room.close();
       active.evaluator.stop();

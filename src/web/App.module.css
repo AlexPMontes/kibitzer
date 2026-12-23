@@ -43,9 +43,16 @@
   font-size: 0.87rem;
 }
 
+.right {
+  display: flex;
+  flex: none;
+  gap: 0.75rem;
+  align-items: center;
+  margin: 0 -0.5rem 0 auto;
+}
+
 .analysis {
   flex: none;
-  margin-left: auto;
   color: var(--text-muted);
   font-size: 0.87rem;
   font-variant-numeric: tabular-nums;
