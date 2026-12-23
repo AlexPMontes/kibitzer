@@ -21,7 +21,10 @@
     <meta property="og:image" content="https://apmontes.github.io/kibitzer/share.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="A blue horse in a trench coat looking over a chessboard, under the word Kibitzer" />
+    <meta
+      property="og:image:alt"
+      content="A blue horse in a trench coat looking over a chessboard, under the word Kibitzer"
+    />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <script>
@@ -46,7 +49,9 @@
 
           <div class="intro" data-from="-1" data-to="0.55">
             <p>The chess coach that runs on your own Claude. It finds where you lost, and shows you on the board.</p>
-            <p class="meaning"><i>kibitzer</i>, from Yiddish: someone who watches the game over your shoulder, and has opinions.</p>
+            <p class="meaning">
+              <i>kibitzer</i>, from Yiddish: someone who watches the game over your shoulder, and has opinions.
+            </p>
             <span class="cue" aria-hidden="true">Scroll, or press <kbd>→</kbd></span>
           </div>
 
@@ -93,7 +98,10 @@
               </p>
             </div>
             <div class="ask" aria-hidden="true">
-              <span class="typing" data-type="5.55 5.95 I had the black pieces. Why was b5 a mistake, in two sentences?|6.8 7.05 And what should I have played?"></span>
+              <span
+                class="typing"
+                data-type="5.55 5.95 I had the black pieces. Why was b5 a mistake, in two sentences?|6.8 7.05 And what should I have played?"
+              ></span>
               <span class="send"></span>
             </div>
           </div>
@@ -115,8 +123,8 @@
                   >Get your pieces out and your king safe before you start pushing pawns or chasing the opponent's
                   pieces.</strong
                 >
-                <b>9...b5</b> opened lines while you were behind in development, and in the final position your f8 bishop
-                and h8 rook still haven't moved.
+                <b>9...b5</b> opened lines while you were behind in development, and in the final position your f8
+                bishop and h8 rook still haven't moved.
               </p>
               <p data-sent="12.9" data-told="13.15">
                 A practical check before each opening move: "Does this develop a piece or help me castle? If not, is it
@@ -143,7 +151,13 @@
 
           <div class="finale" data-from="15.2">
             <p>Free, open source, and it runs on your computer with the Claude you already pay for. No API key.</p>
-            <a class="action" href="https://github.com/apmontes/kibitzer#install">Install Kibitzer</a>
+            <div class="install">
+              <code>curl -fsSL https://apmontes.github.io/kibitzer/install.sh | sh</code>
+              <button type="button" class="action copy">Copy</button>
+            </div>
+            <p class="install-note">
+              For macOS and Linux. <a href="https://github.com/apmontes/kibitzer#install">What it does, and Windows</a>
+            </p>
           </div>
 
           <div class="board-state" aria-hidden="true">

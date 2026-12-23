@@ -250,6 +250,22 @@ function start(scene: Scene): void {
   still.addEventListener("change", request);
 }
 
+/** Copies the install command. Without permission to copy, selects it instead. */
+function setUpCopy(): void {
+  const code = document.querySelector<HTMLElement>(".install code")!;
+  const button = document.querySelector<HTMLButtonElement>(".copy")!;
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      button.textContent = "Copied";
+      setTimeout(() => (button.textContent = "Copy"), 2_000);
+    } catch {
+      getSelection()?.selectAllChildren(code);
+    }
+  });
+}
+
+setUpCopy();
 try {
   start(createScene(canvas));
 } catch (error) {

@@ -348,6 +348,46 @@ a {
   background: #e6bf80;
 }
 
+.install {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  border: 1px solid rgb(244 241 234 / 22%);
+  border-radius: 8px;
+  background: var(--page);
+}
+
+.install code {
+  overflow-x: auto;
+  padding: 0.75rem 1rem;
+  font:
+    0.92rem/1.5 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  white-space: nowrap;
+}
+
+.copy {
+  flex: none;
+  border: 0;
+  border-radius: 0 7px 7px 0;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.finale > .install-note {
+  margin: 0.8rem auto 0;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+
+.install-note a {
+  color: var(--text);
+}
+
 .badges span {
   position: absolute;
   top: 0;
@@ -664,6 +704,10 @@ kbd {
 
 .plain .finale > p {
   margin: 0 0 1.3rem;
+}
+
+.plain .install {
+  margin: 0 0 0.8rem;
 }
 
 .plain .app {

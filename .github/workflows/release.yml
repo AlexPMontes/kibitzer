@@ -1,0 +1,33 @@
+name: Release
+
+# Publishes a version on GitHub Releases, where the installer gets it. To make one:
+#   npm version patch && git push --follow-tags
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: The tag is the version in package.json
+        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run e2e:package
+      - run: npm run e2e:install
+      - run: mkdir -p build && npm pack --pack-destination build
+      - run: scripts/release-files.sh build/kibitzer-*.tgz build/release
+      - run: gh release create "$GITHUB_REF_NAME" build/release/* --verify-tag --generate-notes --title "Kibitzer ${GITHUB_REF_NAME#v}"
+        env:
+          GH_TOKEN: ${{ github.token }}

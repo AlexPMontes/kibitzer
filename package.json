@@ -55,7 +55,8 @@
     "e2e:games": "tsx scripts/games-e2e.ts",
     "spike:budget": "tsx scripts/spike-budget.ts",
     "e2e:context": "tsx scripts/context-e2e.ts",
-    "e2e:package": "tsx scripts/package-e2e.ts"
+    "e2e:package": "tsx scripts/package-e2e.ts",
+    "e2e:install": "sh scripts/install-e2e.sh"
   },
   "devDependencies": {
     "@fontsource/alfa-slab-one": "^5.3.1",

@@ -25,11 +25,25 @@ and the Claude you already pay for explains them. No API key, no credits, no oth
 
 ## Install
 
-You need:
+On macOS and Linux:
 
-- [Node.js](https://nodejs.org) 22 or later
-- [Claude Code](https://claude.com/claude-code), logged in with your Claude subscription. Without
-  it you still get the board and the Stockfish analysis, but not the chat.
+```sh
+curl -fsSL https://apmontes.github.io/kibitzer/install.sh | sh
+```
+
+It opens in your browser. Type your chess.com username, or paste a game. Next time, type `kibitzer`.
+
+[The script](site/public/install.sh) is short and never needs sudo. It installs Kibitzer in
+`~/.local/share/kibitzer`, with its own Node.js if you do not have version 22 or later, and offers
+to install [Claude Code](https://claude.com/claude-code) and log you in with your Claude
+subscription. Without Claude Code you still get the board and the Stockfish analysis, but not the chat.
+
+- **Update:** run the same line again.
+- **Uninstall:** run it ending in `| sh -s -- --uninstall`. Your games stay in `~/.kibitzer`.
+
+### Windows, or from the source code
+
+With [Node.js](https://nodejs.org) 22 or later, and Claude Code for the chat:
 
 ```sh
 git clone https://github.com/apmontes/kibitzer.git
@@ -38,9 +52,6 @@ npm install
 npm run build
 npm start
 ```
-
-Your browser opens at http://127.0.0.1:4848. Type your chess.com username, or paste a game.
-Next time, `npm start` is enough.
 
 Kibitzer is developed on macOS. On Linux and Windows, the board and the analysis are tested with
 every change, but nobody has tried the chat there yet: if you do, please
@@ -74,7 +85,8 @@ npm run typecheck
 ```
 
 `npm run e2e:package` packs Kibitzer, installs it in an empty folder and tries it as a new user
-would. The server (`src/server`) runs Stockfish and Claude Code and gives Claude the board through
+would, and `npm run e2e:install` does the same with the installer. To release a version:
+`npm version patch && git push --follow-tags`. The server (`src/server`) runs Stockfish and Claude Code and gives Claude the board through
 MCP; the web app is in `src/web`. The landing page is in `site` (`npm run dev:site`). Plans and results of each phase are in [docs](https://github.com/apmontes/kibitzer/tree/main/docs).
 
 ## License

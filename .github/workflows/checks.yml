@@ -36,3 +36,6 @@ jobs:
       - run: npm test
       # Installs Kibitzer as a new user would, without Claude Code, and analyses a game.
       - run: npm run e2e:package
+      # The installer is for macOS and Linux.
+      - run: npm run e2e:install
+        if: runner.os != 'Windows'
