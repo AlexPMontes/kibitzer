@@ -42,7 +42,8 @@ npm start
 Your browser opens at http://127.0.0.1:4848. Type your chess.com username, or paste a game.
 Next time, `npm start` is enough.
 
-Kibitzer is developed on macOS. Linux and Windows have not been tried yet: if you do, please
+Kibitzer is developed on macOS. On Linux and Windows, the board and the analysis are tested with
+every change, but nobody has tried the chat there yet: if you do, please
 [say how it went](https://github.com/apmontes/kibitzer/issues).
 
 ## Questions
