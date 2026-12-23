@@ -277,6 +277,11 @@
   text-align: right;
 }
 
+.ending {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
 .draw {
   color: var(--text-muted);
 }

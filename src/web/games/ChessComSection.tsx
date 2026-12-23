@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { CHESSCOM_PAGE_SIZE, ChessComUsername, type ChessComGame } from "../../shared/protocol.ts";
 import { useAppStore } from "../store.ts";
-import { timeControlLabel, userView } from "./chessComView.ts";
+import { endingText, timeControlLabel, userView } from "./chessComView.ts";
 import { LastGame, Welcome } from "./Hero.tsx";
 import { ReviewMark } from "./ReviewMark.tsx";
 import styles from "./GamesScreen.module.css";
@@ -191,7 +191,9 @@ function ChessComRow({ game }: { readonly game: ChessComGame }) {
           />
           {opponent.name} {opponent.rating !== null && <span className={styles.vs}>({opponent.rating})</span>}
         </span>
-        <span className={`${styles.outcome} ${styles[outcome]}`}>{OUTCOME[outcome]}</span>
+        <span className={`${styles.outcome} ${styles[outcome]}`}>
+          {OUTCOME[outcome]} <span className={styles.ending}>{endingText(game)}</span>
+        </span>
         <span className={styles.details}>
           {game.timeClass} · {timeControlLabel(game.timeControl)} · {dateFormat.format(game.endedAt)}
         </span>
