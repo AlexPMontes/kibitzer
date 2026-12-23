@@ -9,8 +9,8 @@ const SHOTS = [
   { at: 0, turn: 0, height: 12, distance: 15.6, x: 0, y: 1.9, z: 0, side: 0, down: 0 }, // The title
   { at: 1.3, turn: 24, height: 33, distance: 18, x: 0, y: 0.9, z: 0, side: 0.17, down: 0.09 }, // The game
   { at: 4.1, turn: 14, height: 40, distance: 17.5, x: 0, y: 0.7, z: 0, side: 0.17, down: 0.09 },
-  { at: 4.7, turn: -14, height: 23, distance: 11.5, x: -1.2, y: 1.9, z: -2.6, side: 0.17, down: 0.09 }, // The mistake
-  { at: 5.1, turn: -14, height: 23, distance: 11.5, x: -1.2, y: 1.9, z: -2.6, side: 0.17, down: 0.09 },
+  { at: 4.7, turn: -14, height: 23, distance: 11.5, x: -1.2, y: 1.9, z: -2.6, side: 0.17, down: 0.13 }, // The mistake
+  { at: 5.1, turn: -14, height: 23, distance: 11.5, x: -1.2, y: 1.9, z: -2.6, side: 0.17, down: 0.13 },
   { at: 5.8, turn: -10, height: 46, distance: 17, x: 0, y: 0.3, z: 0, side: 0.17, down: 0.19 }, // The chat
   { at: 9, turn: -4, height: 46, distance: 17, x: 0, y: 0.3, z: 0, side: 0.17, down: 0.19 },
   { at: 11.5, turn: -20, height: 25, distance: 15, x: 0, y: 0.7, z: -0.8, side: 0.17, down: 0.09 }, // The mate

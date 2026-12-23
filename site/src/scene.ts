@@ -207,13 +207,17 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
 
       if (still) at = at < 1 ? 0 : at < 15 ? STILL_VIEW : LENGTH;
       const shot = shotAt(at);
-      const distance = shot.distance * (portrait ? 1.7 : Math.max(1, 1.45 / (width / height)));
+      // The text keeps its size on a short phone screen, so the scene is what gets smaller, and lower.
+      const short = portrait ? clamp((800 - height) / 200) : 0;
+      const distance = shot.distance * (portrait ? 1.7 + 0.5 * short : Math.max(1, 1.45 / (width / height)));
       target.set(shot.x, shot.y, shot.z);
       const polar = Math.PI / 2 - THREE.MathUtils.degToRad(shot.height);
       camera.position.setFromSphericalCoords(distance, polar, THREE.MathUtils.degToRad(shot.turn)).add(target);
       camera.lookAt(target);
       // Move the picture, not the camera, so the board keeps its perspective beside the text.
-      const [right, down] = portrait ? [0, shot.down * height] : [shot.side * width, 0];
+      const [right, down] = portrait
+        ? [0, Math.min(shot.down * (1 + 0.35 * short), 0.19 - 0.012 * short) * height]
+        : [shot.side * width, 0];
       camera.setViewOffset(width, height, -right, -down, width, height);
       renderer.render(scene, camera);
     },

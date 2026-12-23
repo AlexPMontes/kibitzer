@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { colorOf, shapesFrom } from "./shapes.ts";
+import { clamp } from "./timeline.ts";
 
 export interface Watcher {
   readonly group: THREE.Group;
@@ -7,6 +8,7 @@ export interface Watcher {
   pose(closed: number, look: number): void;
 }
 
+const LID_RADIUS = 7.9;
 const EYE = new THREE.Vector2(36.4, 38.2);
 
 /** The kibitzer of the logo as a cut-out in layers, big enough to look over the board. */
@@ -60,7 +62,7 @@ export function createWatcher(): Watcher {
   // The lid is a piece of head that slides down behind its own edge.
   const lid = new THREE.Group();
   eye.add(lid);
-  const cover = new THREE.Mesh(new THREE.CircleGeometry(7.9, 48, 0, Math.PI), head.material);
+  const cover = new THREE.Mesh(new THREE.CircleGeometry(LID_RADIUS, 48, 0, Math.PI), head.material);
   cover.position.z = 6.2;
   lid.add(cover);
   const edge = new THREE.Mesh(new THREE.CapsuleGeometry(1.25, 15.2, 6, 16), material(colorOf("mane")));
@@ -77,7 +79,8 @@ export function createWatcher(): Watcher {
       // Open, the lid rests above the eye like a brow; closed, it cuts it in half.
       const y = 8.6 * (1 - closed) + 0.6 * closed;
       lid.position.y = y;
-      cover.scale.set(1, closed > 0.02 ? 1 : 0.001, 1);
+      // Only as tall as the part of the eye it hides, or it would show over the forehead.
+      cover.scale.set(1, clamp((LID_RADIUS - y) / LID_RADIUS, 0.001), 1);
       const x = 1.4 + look * 1.8;
       pupil.position.set(x, -1.2 + closed * 0.6, 6.0);
       glint.position.set(x + 1.3, 0.4 - closed * 4, 6.1);
