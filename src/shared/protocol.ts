@@ -70,7 +70,15 @@ const ErrorCounts = z.object({
 });
 
 /** How far a game's analysis got, and each player's errors in what was analysed. */
-export const GameReview = z.object({ done: z.number().int(), white: ErrorCounts, black: ErrorCounts });
+export const GameReview = z.object({
+  done: z.number().int(),
+  white: ErrorCounts,
+  black: ErrorCounts,
+  /** See shared/annotate.ts. Null until the game is fully analysed, and in reviews saved up to 0.2.3. */
+  accuracy: z.object({ white: z.number().nullable(), black: z.number().nullable() }).nullable().default(null),
+  bestChances: z.object({ white: z.number(), black: z.number() }).nullable().default(null),
+});
+export type GameReview = z.infer<typeof GameReview>;
 
 /** A saved game as shown on the games screen. */
 export const GameSummary = z.object({
@@ -271,12 +279,19 @@ export const ServerMessage = z.discriminatedUnion("type", [
   /** The pictures of the open game's players arrived. */
   z.object({ type: z.literal("game.avatars"), gameId: GameId, avatars: Avatars }),
   /** One more position of the open game was analysed. */
-  z.object({ type: z.literal("analysis.position"), gameId: GameId, ply: z.number().int().min(0), position: PositionAnalysis }),
+  z.object({
+    type: z.literal("analysis.position"),
+    gameId: GameId,
+    ply: z.number().int().min(0),
+    position: PositionAnalysis,
+  }),
   /** Stockfish evaluated a position the board shows outside the game. */
   z.object({ type: z.literal("position.eval"), gameId: GameId, ...PositionEvaluation.shape }),
   z.object({ type: z.literal("analysis.failed"), gameId: GameId, reason: z.string() }),
   /** Sent only to the client that asked with chesscom.list. */
   z.object({ type: z.literal("chesscom.games"), ...ChessComGames.shape }),
+  /** Stockfish's quick look at some of the listed games, by ChessComGame.id. */
+  z.object({ type: z.literal("chesscom.reviews"), reviews: z.record(z.string(), GameReview) }),
   /** The player's picture as a data URL, or null if they have none. Follows chesscom.games. */
   z.object({ type: z.literal("chesscom.avatar"), username: z.string(), avatar: z.string().nullable() }),
   z.object({ type: z.literal("chesscom.failed"), reason: z.string() }),

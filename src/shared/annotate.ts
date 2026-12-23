@@ -1,4 +1,5 @@
-import { judgeMove, type Evaluation, type Judgement } from "./classify.ts";
+import { gameAccuracy } from "./accuracy.ts";
+import { judgeMove, winPercent, type Evaluation, type Judgement } from "./classify.ts";
 import type { Color, Game } from "./game.ts";
 
 /** What the analysis has for one position: its evaluation and the engine's move (UCI). */
@@ -53,13 +54,33 @@ export interface GameReview {
   readonly done: number;
   readonly white: ErrorCounts;
   readonly black: ErrorCounts;
+  /** Each player's accuracy (0-100), once every position is analysed. */
+  readonly accuracy: Readonly<Record<Color, number | null>> | null;
+  /** The best winning chances (0-100) each player held for a while, once every position is analysed. */
+  readonly bestChances: Readonly<Record<Color, number>> | null;
+}
+
+/** Two moves of each player: an advantage gone on the next move was hardly one. */
+const HELD_POSITIONS = 4;
+
+function bestHeld(chances: readonly number[]): number {
+  let best = 0;
+  for (let end = HELD_POSITIONS; end <= chances.length; end++) {
+    best = Math.max(best, Math.min(...chances.slice(end - HELD_POSITIONS, end)));
+  }
+  return best;
 }
 
 export function reviewGame(game: Game, positions: readonly (AnalysedPosition | null)[]): GameReview {
   const annotations = annotateGame(game, positions);
+  const analysed = positions.filter((position) => position !== null);
+  const evaluations = analysed.length === positions.length ? analysed.map((position) => position.eval) : null;
+  const white = evaluations?.map(winPercent);
   return {
-    done: positions.filter((position) => position !== null).length,
+    done: analysed.length,
     white: countErrors(game, annotations, "white"),
     black: countErrors(game, annotations, "black"),
+    accuracy: evaluations && gameAccuracy(evaluations, game.plies[0]?.color),
+    bestChances: white ? { white: bestHeld(white), black: bestHeld(white.map((chances) => 100 - chances)) } : null,
   };
 }

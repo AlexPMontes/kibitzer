@@ -4,7 +4,8 @@ import type { Color } from "../../shared/game.ts";
 import { MiniBoard } from "../board/MiniBoard.tsx";
 import { useAppStore } from "../store.ts";
 import { endingText, timeControlLabel, userView } from "./chessComView.ts";
-import { ReviewMark } from "./ReviewMark.tsx";
+import { Rating, ReviewMark, useChessComReview } from "./ReviewMark.tsx";
+import { letItGo } from "./reviewView.ts";
 import styles from "./GamesScreen.module.css";
 
 /** The end of Morphy's opera game, the most watched game there is. */
@@ -43,7 +44,7 @@ export function LastGame({ games }: { readonly games: readonly [ChessComGame, ..
   const opening = useAppStore((state) => state.opening);
   const openGame = useAppStore((state) => state.openChessComGame);
   const showScreen = useAppStore((state) => state.showScreen);
-  const saved = useAppStore((state) => state.games.find((other) => other.chessComId === game.id));
+  const { saved, quick, review, isQuick } = useChessComReview(game.id);
   const current = useAppStore((state) => saved !== undefined && state.gameId === saved.id);
   const { opponent, outcome } = userView(game);
   const form = games.slice(0, FORM_GAMES).map((other) => ({ id: other.id, outcome: userView(other).outcome }));
@@ -56,8 +57,12 @@ export function LastGame({ games }: { readonly games: readonly [ChessComGame, ..
         {opponent.name}
       </h2>
       <p className={styles.heroDetails}>
-        {[endingText(game), timeControlLabel(game.timeControl)].filter(Boolean).join(" · ")}
-        <ReviewMark game={saved} />
+        <Rating review={review} side={game.side} quick={isQuick} />
+        <span>
+          {[endingText(game), timeControlLabel(game.timeControl)].filter(Boolean).join(" · ")}
+          {letItGo(review, game.side, outcome) && <span className={styles.letGo}> · you were winning</span>}
+        </span>
+        <ReviewMark game={saved} quick={quick?.[game.side]} />
       </p>
       <button
         type="button"

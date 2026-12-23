@@ -9,6 +9,7 @@ import {
   type ChatModel,
   type ChessComGames,
   type ClientMessage,
+  type GameReview,
   type GameSummary,
   type OpenGame,
   type Orientation,
@@ -60,6 +61,8 @@ interface AppState {
   /** The user's games on chess.com, once listed. */
   readonly chessCom: ChessComGames | null;
   readonly chessComLoading: boolean;
+  /** Stockfish's quick look at the listed games, by their id there. */
+  readonly chessComReviews: Readonly<Record<string, GameReview>>;
   /** Why the last listing failed. */
   readonly chessComNotice: string | null;
   readonly board: LocalBoard;
@@ -142,6 +145,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   chessComAvatar: null,
   chessCom: null,
   chessComLoading: false,
+  chessComReviews: {},
   chessComNotice: null,
   board: INITIAL_LOCAL_BOARD,
   playback: null,
@@ -365,12 +369,14 @@ function handleMessage(data: unknown): void {
     }
     case "position.eval": {
       const { evaluations, gameId } = useAppStore.getState();
-      if (message.gameId === gameId) useAppStore.setState({ evaluations: { ...evaluations, [message.fen]: message.position } });
+      if (message.gameId === gameId)
+        useAppStore.setState({ evaluations: { ...evaluations, [message.fen]: message.position } });
       break;
     }
     case "analysis.failed": {
       const { analysis, gameId } = useAppStore.getState();
-      if (analysis && message.gameId === gameId) useAppStore.setState({ analysis: { ...analysis, failed: message.reason } });
+      if (analysis && message.gameId === gameId)
+        useAppStore.setState({ analysis: { ...analysis, failed: message.reason } });
       break;
     }
     case "games.list":
@@ -381,6 +387,9 @@ function handleMessage(data: unknown): void {
       useAppStore.setState({ chessCom, chessComLoading: false });
       break;
     }
+    case "chesscom.reviews":
+      useAppStore.setState((state) => ({ chessComReviews: { ...state.chessComReviews, ...message.reviews } }));
+      break;
     case "chesscom.avatar":
       if (isSameUser(message.username, useAppStore.getState().chessComUser)) {
         useAppStore.setState({ chessComAvatar: message.avatar });

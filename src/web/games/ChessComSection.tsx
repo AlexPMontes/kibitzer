@@ -3,7 +3,8 @@ import { CHESSCOM_PAGE_SIZE, ChessComUsername, type ChessComGame } from "../../s
 import { useAppStore } from "../store.ts";
 import { endingText, timeControlLabel, userView } from "./chessComView.ts";
 import { LastGame, Welcome } from "./Hero.tsx";
-import { ReviewMark } from "./ReviewMark.tsx";
+import { Rating, ReviewMark, useChessComReview } from "./ReviewMark.tsx";
+import { letItGo } from "./reviewView.ts";
 import styles from "./GamesScreen.module.css";
 
 const OUTCOME = { win: "Won", loss: "Lost", draw: "Draw" } as const;
@@ -172,7 +173,7 @@ function ChessComRow({ game }: { readonly game: ChessComGame }) {
   const offline = useAppStore((state) => state.status !== "open");
   const openGame = useAppStore((state) => state.openChessComGame);
   const showScreen = useAppStore((state) => state.showScreen);
-  const saved = useAppStore((state) => state.games.find((other) => other.chessComId === game.id));
+  const { saved, quick, review, isQuick } = useChessComReview(game.id);
   const current = useAppStore((state) => saved !== undefined && state.gameId === saved.id);
   const { opponent, outcome } = userView(game);
   return (
@@ -196,8 +197,10 @@ function ChessComRow({ game }: { readonly game: ChessComGame }) {
         </span>
         <span className={styles.details}>
           {game.timeClass} · {timeControlLabel(game.timeControl)} · {dateFormat.format(game.endedAt)}
+          {letItGo(review, game.side, outcome) && <span className={styles.letGo}> · you were winning</span>}
         </span>
-        <ReviewMark game={saved} />
+        <ReviewMark game={saved} quick={quick?.[game.side]} />
+        <Rating review={review} side={game.side} quick={isQuick} />
       </button>
     </li>
   );

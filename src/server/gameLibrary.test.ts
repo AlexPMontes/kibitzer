@@ -79,7 +79,7 @@ describe("GameLibrary", () => {
     expect(await library.recogniseChessCom(listed)).toBe(true);
     expect(await library.recogniseChessCom(listed)).toBe(false);
     const none = { inaccuracy: 0, mistake: 0, blunder: 0 };
-    const review = { done: 5, white: { ...none, blunder: 1 }, black: none };
+    const review = { accuracy: null, bestChances: null, done: 5, white: { ...none, blunder: 1 }, black: none };
     await library.setReview(pasted, review);
 
     const reloaded = await GameLibrary.load(dir);

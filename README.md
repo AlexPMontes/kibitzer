@@ -19,6 +19,8 @@ and the Claude you already pay for explains them. No API key, no credits, no oth
 - **Stockfish provides the facts.** Claude gets the whole game with the engine's evaluations and
   asks for new ones when it needs them, instead of calculating from memory.
 - **Try your own ideas.** Move the pieces, see the evaluation, ask about the position in front of you.
+- **A rating for every game.** The list of your games says how each one ended, how well you played,
+  from 0 to 10, and which ones you were winning: the ones to go through first.
 - **Your chess.com games, with just your username.** From lichess or anywhere else, paste the PGN.
 
 ![Your games: the last one as it was left on the board, and the list from chess.com](https://raw.githubusercontent.com/apmontes/kibitzer/main/docs/images/games.png)

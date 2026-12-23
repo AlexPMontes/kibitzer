@@ -5,7 +5,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { Brand } from "../ui/Brand.tsx";
 import { QuitButton } from "../ui/Quit.tsx";
 import { ChessComSection } from "./ChessComSection.tsx";
-import { ReviewMark } from "./ReviewMark.tsx";
+import { Rating, ReviewMark } from "./ReviewMark.tsx";
 import { otherGames } from "./reviewView.ts";
 import styles from "./GamesScreen.module.css";
 
@@ -128,6 +128,7 @@ export function GamesScreen() {
                     <span className={styles.result}>{game.result}</span>
                     <span className={styles.details}>{gameDetails(game)}</span>
                     <ReviewMark game={game} />
+                    <Rating review={game.review} side={game.side} />
                   </button>
                 </li>
               ))}

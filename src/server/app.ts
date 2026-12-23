@@ -19,6 +19,7 @@ import type { Color } from "../shared/game.ts";
 import { BoardStore } from "./boardStore.ts";
 import { createBoardToolHandlers } from "./boardTools.ts";
 import { GameAnalysis, loadPositions } from "./analysis/gameAnalysis.ts";
+import { QuickReviews } from "./analysis/quickReviews.ts";
 import { ChessComClient, ChessComError, type ApiGame } from "./chesscom/client.ts";
 import { ViewEvaluator } from "./analysis/viewEvaluator.ts";
 import { SUMMARY_REQUEST_TEXT, costliestPly, suggestionInstruction, summaryInstruction } from "./claude/summary.ts";
@@ -123,10 +124,10 @@ function listedGame(game: ApiGame, username: string): ChessComGame {
 
 const analysisFile = (id: string) => join(kibitzerHome(), "analysis", `${id}.json`);
 
-/** Games saved before the list showed their analysis: looks at what was analysed, once. */
+/** Games saved before the list showed all it does of their analysis: looks at what was analysed, once. */
 async function reviewSavedGames(library: GameLibrary, nodes: number): Promise<void> {
-  for (const { id, review } of library.list()) {
-    if (review !== null) continue;
+  for (const { id, review, plies } of library.list()) {
+    if (review !== null && (review.accuracy !== null || review.done <= plies)) continue;
     try {
       const game = await library.read(id);
       const positions = await loadPositions({ game, nodes, file: analysisFile(id) });
@@ -311,6 +312,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     if (options.analyseGames ?? true) active.analysis.start();
   };
 
+  const quickReviews = await QuickReviews.load({
+    file: join(kibitzerHome(), "quick-reviews.json"),
+    paused: () =>
+      clients.size === 0 || chat.isBusy(active.id) || (!active.analysis.done && active.analysis.state.failed === null),
+    onReview: (id, review) => broadcast({ type: "chesscom.reviews", reviews: { [id]: review } }),
+  });
+
   // Opening games one after another keeps a single game open at any time.
   let switching: Promise<void> = Promise.resolve();
 
@@ -370,6 +378,15 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         })),
       );
       if (saved) broadcastGames();
+      send(socket, { type: "chesscom.reviews", reviews: quickReviews.of(games.map((game) => game.uuid)) });
+      if (options.analyseGames ?? true) {
+        const analysed = new Set(
+          library.list().flatMap(({ chessComId, review }) => (review?.accuracy ? [chessComId] : [])),
+        );
+        quickReviews.request(
+          games.filter((game) => !analysed.has(game.uuid)).map((game) => ({ id: game.uuid, pgn: game.pgn! })),
+        );
+      }
       send(socket, { type: "chesscom.avatar", username, avatar: await chessCom.avatar(username) });
       if (saved) void loadAvatars();
     } catch (error) {
@@ -599,6 +616,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       await switching;
       await active.room.close();
       active.evaluator.stop();
+      await quickReviews.stop();
       await active.analysis.stop();
       await saveReview(active.id, active.analysis);
       for (const client of clients) client.terminate();
