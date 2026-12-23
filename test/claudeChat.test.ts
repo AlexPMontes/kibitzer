@@ -142,19 +142,22 @@ describe("ClaudeChat", () => {
   });
 
   it("runs one turn at a time per game and can cancel it", async () => {
+    let started = () => {};
+    const start = new Promise<void>((resolve) => (started = resolve));
     const fake = fakeClaude([
       (options) =>
         new Promise<RunTurnResult>((resolve) => {
           options.onEvent(parseStreamLine(INIT)[0]!);
           options.onEvent(parseStreamLine(delta("Thinking"))[0]!);
           options.signal?.addEventListener("abort", () => resolve({ exitCode: null, stderr: "" }));
+          started();
         }),
     ]);
     const chat = makeChat(fake.runTurn);
     const pending = chat.send("game-1", "hi", () => {});
     await expect(chat.send("game-1", "again", () => {})).rejects.toBeInstanceOf(TurnInProgressError);
     // Let the first turn start before cancelling it.
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await start;
     expect(chat.isBusy("game-1")).toBe(true);
     expect(chat.cancel("game-1")).toBe(true);
     expect(await pending).toMatchObject({ status: "cancelled", text: "Thinking" });
