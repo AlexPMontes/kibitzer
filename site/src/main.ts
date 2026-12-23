@@ -1,5 +1,5 @@
 import screenshot from "../../docs/images/analysis.png";
-import { PARTS } from "./director.ts";
+import { isGraphAway, PARTS } from "./director.ts";
 import { Player } from "./player.ts";
 import { createScene, type Scene } from "./scene.ts";
 import {
@@ -206,6 +206,7 @@ function start(scene: Scene): void {
     showStep(step);
     showBadges(scene, step);
     boardState.style.opacity = String(smooth(between(at, 0.8, 1)) * (1 - smooth(between(at, 13.4, 13.6))));
+    boardState.classList.toggle("graph-away", isGraphAway(at));
     const next = Player.after(lead);
     nextButton.disabled = next === null;
     backButton.disabled = lead < 0.05;

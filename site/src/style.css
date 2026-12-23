@@ -170,6 +170,10 @@ a {
   color: var(--muted);
 }
 
+.chat-head i {
+  font-style: normal;
+}
+
 .chat-head b {
   font-size: 0.95rem;
   font-weight: 650;
@@ -599,11 +603,31 @@ kbd {
     right: var(--edge);
     bottom: auto;
     width: auto;
-    height: 39svh;
+    height: max(41svh, 15.5rem);
   }
 
   .chat-head {
-    padding: 0.5rem 0.9rem;
+    display: flex;
+    gap: 0.8rem;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 0.45rem 0.9rem;
+    white-space: nowrap;
+  }
+
+  .chat-head .rival {
+    display: none;
+  }
+
+  /* The box is there to type the question: then the whole answer needs its place. */
+  .ask:not(.typed) {
+    display: none;
+  }
+
+  .badges span {
+    width: 1.7rem;
+    height: 1.7rem;
+    font-size: 0.9rem;
   }
 
   .log {
@@ -632,6 +656,11 @@ kbd {
   .graph,
   .dots {
     height: 3rem;
+    transition: opacity 0.3s;
+  }
+
+  .graph-away :is(.graph, .dots) {
+    opacity: 0;
   }
 
   .parts {
@@ -648,12 +677,14 @@ kbd {
     left: 0;
     width: auto;
     padding: 3rem var(--edge) 4.2rem;
-    background: linear-gradient(transparent, rgb(11 12 14 / 90%) 50%);
+    background: linear-gradient(transparent 35%, rgb(11 12 14 / 90%) 62%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dots i {
+  .dots i,
+  .graph,
+  .dots {
     transition: none;
   }
 }

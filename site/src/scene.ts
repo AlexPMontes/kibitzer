@@ -209,7 +209,8 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
       const shot = shotAt(at);
       // The text keeps its size on a short phone screen, so the scene is what gets smaller, and lower.
       const short = portrait ? clamp((800 - height) / 200) : 0;
-      const distance = shot.distance * (portrait ? 1.7 + 0.5 * short : Math.max(1, 1.45 / (width / height)));
+      const distance =
+        shot.distance * (portrait ? (1.7 + 0.5 * short) * shot.back : Math.max(1, 1.45 / (width / height)));
       target.set(shot.x, shot.y, shot.z);
       const polar = Math.PI / 2 - THREE.MathUtils.degToRad(shot.height);
       camera.position.setFromSphericalCoords(distance, polar, THREE.MathUtils.degToRad(shot.turn)).add(target);
