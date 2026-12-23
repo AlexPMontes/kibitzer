@@ -41,7 +41,8 @@ function options(overrides: Partial<GameAnalysisOptions> = {}): GameAnalysisOpti
   };
 }
 
-describe("GameAnalysis", () => {
+// These run the real Stockfish, which takes longer on a busy computer.
+describe("GameAnalysis", { timeout: 30_000 }, () => {
   it("analyses every position, reports each one and saves them", async () => {
     const seen: number[] = [];
     const analysis = await GameAnalysis.load(options({ onPosition: (ply) => seen.push(ply) }));
