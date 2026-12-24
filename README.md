@@ -8,7 +8,7 @@
 
 </div>
 
-![A game in Kibitzer: the board with the blunder marked and the better move drawn, the moves, and Claude explaining it](https://raw.githubusercontent.com/apmontes/kibitzer/main/docs/images/analysis.png)
+![Asking why a move was a mistake: Claude plays the line out on the board, explains it, and one click shows the better move](https://raw.githubusercontent.com/apmontes/kibitzer/main/docs/images/demo.gif)
 
 Kibitzer is an open source chess coach that runs on your computer. Stockfish analyses your games,
 and the Claude you already pay for explains them. No API key, no credits, no other subscription.
