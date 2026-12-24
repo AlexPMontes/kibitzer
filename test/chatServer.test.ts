@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { startServer, type RunningServer } from "../src/server/app.ts";
 import { ChatLog } from "../src/server/chatLog.ts";
+import { FINISH_PROMPT } from "../src/server/claude/finish.ts";
 import type { RunTurnOptions, RunTurnResult } from "../src/server/claude/runTurn.ts";
 import { parseStreamLine } from "../src/server/claude/stream.ts";
 import type { ServerMessage } from "../src/shared/protocol.ts";
@@ -60,6 +61,13 @@ beforeEach(async () => {
   hold = false;
   runClaudeTurn = (options: RunTurnOptions) =>
     new Promise<RunTurnResult>((resolve) => {
+      // Its replies are short: the app asks whether they were whole, and they were.
+      if (options.prompt === FINISH_PROMPT) {
+        options.onEvent({ kind: "text_delta", text: "[[done]]" });
+        for (const event of parseStreamLine(STREAM.at(-1)!)) options.onEvent(event);
+        resolve({ exitCode: 0, stderr: "" });
+        return;
+      }
       prompts.push(options.prompt);
       argsList.push([...options.args]);
       if (hold) {

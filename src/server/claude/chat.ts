@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { buildClaudeArgs } from "./args.ts";
+import { FINISH_PROMPT, finishingEvents, mayBeUnfinished } from "./finish.ts";
 import { writeMcpConfig } from "./mcpConfig.ts";
 import { runClaudeTurn } from "./runTurn.ts";
 import type { SessionStore, StoredSession } from "./sessionStore.ts";
@@ -51,6 +52,9 @@ interface Attempt {
   readonly forwardedOutput: boolean;
   readonly result: Extract<ClaudeStreamEvent, { kind: "result" }> | null;
   readonly deltas: string;
+  readonly usedTools: boolean;
+  /** What Claude wrote after its last tool call. */
+  readonly textAfterTools: string;
   readonly stderr: string;
   readonly exitCode: number | null;
   readonly spawnError: NodeJS.ErrnoException | null;
@@ -122,9 +126,20 @@ export class ClaudeChat {
           await sessions.set(gameId, retry);
           session = retry;
           attempt = await this.#attempt(session, turn);
-          await this.#recordStart(gameId, session, attempt);
+          session = await this.#recordStart(gameId, session, attempt);
         }
-        return toOutcome(attempt, controller.signal.aborted);
+        const outcome = toOutcome(attempt, controller.signal.aborted);
+        if (outcome.status !== "completed" || !mayBeUnfinished(attempt.usedTools, attempt.textAfterTools)) {
+          return outcome;
+        }
+        const finishing = finishingEvents(onEvent, attempt.textAfterTools.trim() === "" ? "" : "\n\n");
+        const finish = await this.#attempt(session, {
+          ...turn,
+          prompt: FINISH_PROMPT,
+          onEvent: finishing.onEvent,
+        });
+        const finished = toOutcome(finish, controller.signal.aborted);
+        return finishing.end() && finished.status === "completed" ? outcome : finished;
       } finally {
         await mcpConfig.dispose();
       }
@@ -144,13 +159,23 @@ export class ClaudeChat {
     const { prompt, mcpConfigPath, signal, onEvent } = turn;
     const model = turn.model ?? this.#options.model;
     const { env, executable } = this.#options;
-    const empty = { sawInit: false, forwardedOutput: false, result: null, deltas: "", stderr: "" };
+    const empty = {
+      sawInit: false,
+      forwardedOutput: false,
+      result: null,
+      deltas: "",
+      stderr: "",
+      usedTools: false,
+      textAfterTools: "",
+    };
     // Cancelled while preparing the turn: don't start Claude at all.
     if (signal.aborted) return { ...empty, exitCode: null, spawnError: null };
     let sawInit = false;
     let forwardedOutput = false;
     let result: Attempt["result"] = null;
     let deltas = "";
+    let usedTools = false;
+    let textAfterTools = "";
     try {
       const { stderr, exitCode } = await (this.#options.runTurn ?? runClaudeTurn)({
         args: buildClaudeArgs({
@@ -167,7 +192,14 @@ export class ClaudeChat {
         ...(executable === undefined ? {} : { executable }),
         onEvent: (event) => {
           if (event.kind === "init") sawInit = true;
-          if (event.kind === "text_delta") deltas += event.text;
+          if (event.kind === "text_delta") {
+            deltas += event.text;
+            textAfterTools += event.text;
+          }
+          if (event.kind === "tool_start" || event.kind === "tool_use") {
+            usedTools = true;
+            textAfterTools = "";
+          }
           if (event.kind === "text_delta" || event.kind === "tool_start" || event.kind === "tool_use") {
             forwardedOutput = true;
           }
@@ -175,10 +207,30 @@ export class ClaudeChat {
           onEvent(event);
         },
       });
-      return { sawInit, forwardedOutput, result, deltas, stderr, exitCode, spawnError: null };
+      return {
+        sawInit,
+        forwardedOutput,
+        result,
+        deltas,
+        usedTools,
+        textAfterTools,
+        stderr,
+        exitCode,
+        spawnError: null,
+      };
     } catch (error) {
       const spawnError = error as NodeJS.ErrnoException;
-      return { sawInit, forwardedOutput, result, deltas, stderr: "", exitCode: null, spawnError };
+      return {
+        sawInit,
+        forwardedOutput,
+        result,
+        deltas,
+        usedTools,
+        textAfterTools,
+        stderr: "",
+        exitCode: null,
+        spawnError,
+      };
     }
   }
 }
